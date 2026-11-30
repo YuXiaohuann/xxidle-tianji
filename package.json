@@ -1,7 +1,7 @@
 {
   "name": "xxidle-tianji",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "description": "修仙世界（xxidle）辅助计算站",
   "scripts": {

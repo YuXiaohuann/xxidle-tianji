@@ -3,6 +3,7 @@ import { HashRouter, Link, NavLink, Outlet, Route, Routes, useLocation } from 'r
 import {
   Database,
   FlaskConical,
+  Github,
   LayoutDashboard,
   Menu,
   Moon,
@@ -424,6 +425,9 @@ function Shell() {
             </button>
             <a className="btn btn-sm" href="/xxidle-tianji.user.js" target="_blank" rel="noreferrer" title="安装天机阁油猴脚本">
               <Puzzle size={12} /> <span className="hide-mobile">安装插件</span>
+            </a>
+            <a className="btn btn-sm" href="https://github.com/YuXiaohuann/xxidle-tianji" target="_blank" rel="noreferrer" title="GitHub 开源仓库">
+              <Github size={12} /> <span className="hide-mobile">GitHub</span>
             </a>
             <button className="btn btn-sm" onClick={openPriceSettings} title="价格设置">
               <SlidersHorizontal size={12} /> <span className="hide-mobile">价格</span>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Download,
   Database,
+  Github,
   Plus,
   RefreshCcw,
   Search,
@@ -358,6 +359,7 @@ export function DataPage() {
               <div className="mt-2 flex gap-2">
                 <a className="btn btn-sm btn-primary" href="/xxidle-tianji.user.js" download><Download size={12} /> 下载脚本</a>
                 <a className="btn btn-sm" href="/xxidle-tianji.user.js" target="_blank" rel="noreferrer">查看源码</a>
+                <a className="btn btn-sm" href="https://github.com/YuXiaohuann/xxidle-tianji" target="_blank" rel="noreferrer"><Github size={12} /> GitHub</a>
               </div>
             </div>
             <div className="mt-3">

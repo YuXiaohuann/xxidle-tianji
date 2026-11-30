@@ -2,6 +2,9 @@
 
 > 非官方、本地优先的 [修仙世界 / xxidle](https://xxidle.com/) 辅助计算站。功能参考 [Alice's Lab / DVI Lab](https://github.com/yukixz/deepveinidle-lab) 与 [Milkonomy](https://milkonomy.pages.dev/#/dashboard)，但所有代码、数据组织和界面均为本项目独立实现。
 
+- 在线使用：<https://xxidle-tianji.pages.dev/>
+- 开源仓库：<https://github.com/YuXiaohuann/xxidle-tianji>
+
 ![总览](preview/overview.png)
 
 ## 这是什么
@@ -47,7 +50,7 @@ npm run preview
 ### 方式一：站内点击「同步」（推荐，GM 存储桥）
 
 1. 安装 [Tampermonkey](https://www.tampermonkey.net/) 或 Violentmonkey。
-2. 在本站打开 `http://127.0.0.1:5173/xxidle-tianji.user.js`，或从「数据」页点击「下载脚本」，安装到脚本管理器。网页版本 **0.3.0** 与用户脚本版本 **0.3.9** 独立发版；只有桥接协议变化时才需要更新脚本。脚本同时匹配游戏和本站（`http://127.0.0.1/*`、`http://localhost/*`）。游戏页右上角的「天机阁」按钮可拖动并记住位置；按 Alt+T 打开脚本面板。
+2. 在本站打开 `https://xxidle-tianji.pages.dev/xxidle-tianji.user.js`，或从「数据」页点击「下载脚本」，安装到脚本管理器。网页版本 **0.3.1** 与用户脚本版本 **0.4.0** 独立发版；只有桥接协议变化时才需要更新脚本。脚本同时匹配游戏、线上站和本地开发地址。游戏页右上角「天机阁」按钮可拖动并记住位置；按 Alt+T 打开脚本面板。
 3. 进入 <https://xxidle.com/>，进入游戏，等待脚本提示角色已捕获。
 4. 点脚本「拉取全量行情」，脚本会发一条只读 `market view` 查询，返回全量挂单/求购/成交价；也可以先手动打开一次「坊市」。
 5. 回到天机阁，点顶部「同步」或左侧「从游戏同步」。数据来自 **GM 存储**里最近一次游戏快照，不需要开第二个游戏窗口。点击同步时，天机阁会先通过 GM 写一个刷新请求，游戏页收到后补一次 `market view`，再让天机阁读取，避免拿到旧价格。

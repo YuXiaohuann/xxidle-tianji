@@ -1,12 +1,16 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.3.9
+// @version      0.4.0
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，支持天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
+// @match        https://xxidle-tianji.pages.dev/*
 // @match        http://127.0.0.1/*
 // @match        http://localhost/*
+// @homepageURL  https://github.com/YuXiaohuann/xxidle-tianji
+// @supportURL   https://github.com/YuXiaohuann/xxidle-tianji/issues
+// @source       https://github.com/YuXiaohuann/xxidle-tianji
 // @run-at       document-start
 // @grant        unsafeWindow
 // @grant        GM_getValue
@@ -22,8 +26,9 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.3.9';
+  const SCRIPT_VERSION = '0.4.0';
   const BRIDGE_PROTOCOL = 1;
+  const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const gmGet = typeof GM_getValue === 'function' ? GM_getValue : null;
   const gmSet = typeof GM_setValue === 'function' ? GM_setValue : null;
   const gmWatch = typeof GM_addValueChangeListener === 'function' ? GM_addValueChangeListener : null;
@@ -88,7 +93,6 @@
   }
 
 
-  const SITE_DEFAULT = 'http://127.0.0.1:5173/';
   const SITE_KEY = 'tianji.site.url';
   const SKILL_XP_TABLE = (() => {
     const table = Array.from({ length: 99 }, (_, i) => Math.round((100 * (1.12 ** i - 1)) / 0.12));
@@ -796,7 +800,7 @@
         <input id="site" value="${escapeHtml(getSiteUrl())}" spellcheck="false" />
       </div>
       <div class="msg" id="msg"></div>
-      <div class="hint">行情需要先在游戏里打开「坊市」；角色存档在进入游戏后自动捕获。按 Alt+T 打开脚本面板。若点击同步没有反应，请确认本站已启动，并把上面的地址改成实际打开的地址（npm run dev 默认 5173，npm run preview 默认 4173）。</div>
+      <div class="hint">行情需要先在游戏里打开「坊市」；角色存档在进入游戏后自动捕获。按 Alt+T 打开脚本面板。线上版默认使用 https://xxidle-tianji.pages.dev/；本地开发可在上方改成 5173（dev）或 4173（preview）。</div>
     </div>
     <button class="site-btn" id="open-site" title="打开天机阁">天机阁</button>
   `;
