@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.4.0
+// @version      0.4.1
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，支持天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -26,7 +26,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.4.0';
+  const SCRIPT_VERSION = '0.4.1';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const gmGet = typeof GM_getValue === 'function' ? GM_getValue : null;
@@ -93,7 +93,6 @@
   }
 
 
-  const SITE_KEY = 'tianji.site.url';
   const SKILL_XP_TABLE = (() => {
     const table = Array.from({ length: 99 }, (_, i) => Math.round((100 * (1.12 ** i - 1)) / 0.12));
     let current = table[98];
@@ -146,12 +145,6 @@
     lastMessageAt: 0,
     sockets: 0,
   };
-  let siteUrl = '';
-  try {
-    siteUrl = page.localStorage.getItem(SITE_KEY) || SITE_DEFAULT;
-  } catch (e) {
-    siteUrl = SITE_DEFAULT;
-  }
 
   // ── WebSocket capture ───────────────────────────────────────
   const NativeWebSocket = page.WebSocket;
@@ -638,18 +631,7 @@
   }
 
   function getSiteUrl() {
-    try {
-      return localStorage.getItem(SITE_KEY) || siteUrl || SITE_DEFAULT;
-    } catch (e) {
-      return siteUrl || SITE_DEFAULT;
-    }
-  }
-
-  function setSiteUrl(value) {
-    siteUrl = value;
-    try {
-      localStorage.setItem(SITE_KEY, value);
-    } catch (e) {}
+    return SITE_DEFAULT;
   }
 
   function copyJson(payload) {
@@ -783,25 +765,6 @@
       .msg { margin-top:8px; font-size:10px; line-height:1.6; color:#d6b06b; min-height:16px; }
       .hint { margin-top:6px; font-size:9px; color:#6d8278; line-height:1.6; }
     </style>
-    <div class="panel" id="panel">
-      <div class="head">
-        <div><div class="title">天机阁</div><div class="sub">xxidle · 只读同步</div></div>
-        <button class="x" id="close">×</button>
-      </div>
-      <div class="status" id="status"></div>
-      <div class="actions">
-        <button class="primary" id="sync">同步到天机阁</button>
-        <button id="fetch-market">拉取全量行情</button>
-        <button id="copy">复制 JSON</button>
-        <button id="download">下载 JSON</button>
-      </div>
-      <div class="field">
-        <label>天机阁地址</label>
-        <input id="site" value="${escapeHtml(getSiteUrl())}" spellcheck="false" />
-      </div>
-      <div class="msg" id="msg"></div>
-      <div class="hint">行情需要先在游戏里打开「坊市」；角色存档在进入游戏后自动捕获。按 Alt+T 打开脚本面板。线上版默认使用 https://xxidle-tianji.pages.dev/；本地开发可在上方改成 5173（dev）或 4173（preview）。</div>
-    </div>
     <button class="site-btn" id="open-site" title="打开天机阁">天机阁</button>
   `;
 
@@ -809,10 +772,6 @@
     return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
-  const panel = shadow.getElementById('panel');
-  const statusEl = shadow.getElementById('status');
-  const msgEl = shadow.getElementById('msg');
-  const siteInput = shadow.getElementById('site');
   const siteBtn = shadow.getElementById('open-site');
 
   const BUTTON_POS_KEY = 'tianji-site-button-pos-v1';
@@ -883,7 +842,6 @@
     placeButton(rect.left, rect.top);
   });
 
-  shadow.getElementById('close').addEventListener('click', () => panel.classList.remove('open'));
   siteBtn.addEventListener('click', (event) => {
     if (suppressClick) {
       suppressClick = false;
@@ -894,47 +852,13 @@
     const opened = window.open(getSiteUrl(), '_blank');
     if (opened) opened.opener = null;
   });
-  document.addEventListener('keydown', (event) => {
-    if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 't') {
-      event.preventDefault();
-      panel.classList.toggle('open');
-      updatePanel();
-    }
-  }, true);
-  shadow.getElementById('sync').addEventListener('click', sync);
-  shadow.getElementById('fetch-market').addEventListener('click', () => {
-    if (requestMarket(true)) showStatus('已请求坊市全量行情，稍等几秒；返回后行情数会自动增加。');
-    else showStatus('行情请求失败：请先进入游戏并确保连接已建立。', true);
-  });
-  shadow.getElementById('copy').addEventListener('click', () => {
-    copyJson(buildPayload()).then((ok) => showStatus(ok ? 'JSON 已复制到剪贴板。' : '复制失败，请使用下载。', !ok));
-  });
-  shadow.getElementById('download').addEventListener('click', () => {
-    downloadJson(buildPayload());
-    showStatus('JSON 已下载。');
-  });
-  siteInput.addEventListener('change', () => {
-    setSiteUrl(siteInput.value.trim());
-    showStatus('站点地址已保存。');
-  });
 
-  function showStatus(text, error) {
-    msgEl.textContent = text || '';
-    msgEl.style.color = error ? '#f87171' : '#d6b06b';
+  function showStatus() {
+    // 面板已移除；保留空实现给兼容旧内部调用。
   }
 
-  function updatePanel() {
-    const hasChar = !!state.save;
-    const marketCount = state.marketItems.size;
-    const bonus = state.bonuses;
-    statusEl.innerHTML = `
-      <div class="row"><span>角色存档</span><b style="color:${hasChar ? '#5eead4' : '#7f968b'}">${hasChar ? '已捕获' : '等待进入游戏'}</b></div>
-      <div class="row"><span>坊市行情</span><b style="color:${marketCount ? '#5eead4' : '#7f968b'}">${marketCount ? marketCount + ' 条' : '未捕获'}${state.marketPending ? ' · 拉取中' : ''}</b></div>
-      <div class="row"><span>游戏加成</span><b style="color:${bonus ? '#5eead4' : '#7f968b'}">${bonus ? `等级 +${bonus.levelSpeed ?? 0}% / 工具 +${bonus.toolSpeed ?? 0}% / 经验 +${bonus.xpPercent ?? 0}%` : '打开百艺道图后自动读取'}</b></div>
-      <div class="row"><span>战斗调参</span><b style="color:${state.monsterTuning ? '#5eead4' : '#7f968b'}">${state.monsterTuning ? '已捕获' : '未捕获'}</b></div>
-      <div class="row"><span>消息类型</span><b>${Object.keys(state.types).slice(0, 5).join(' / ') || '—'}</b></div>
-      <div class="row"><span>最近消息</span><b>${state.lastMessageAt ? Math.max(0, Math.round((Date.now() - state.lastMessageAt) / 1000)) + ' 秒前' : '—'}</b></div>
-    `;
+  function schedulePanelUpdate() {
+    // 面板已移除。
   }
 
   // 百艺道图是普通 DOM。打开并选中工作后，从可见文本读取面板已经算好的加成；
@@ -965,18 +889,8 @@
     scheduleSnapshotSave();
   }
 
-  let panelTimer = 0;
-  function schedulePanelUpdate() {
-    if (panelTimer) return;
-    panelTimer = window.setTimeout(() => {
-      panelTimer = 0;
-      updatePanel();
-    }, 600);
-  }
-
   function mount() {
     if (!document.documentElement.contains(host)) document.documentElement.appendChild(host);
-    updatePanel();
   }
 
   if (document.body) mount();
