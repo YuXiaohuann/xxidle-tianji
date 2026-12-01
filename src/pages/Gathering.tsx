@@ -13,7 +13,7 @@ import {
 import { useStore, useCatalog } from '../store/useStore';
 import { marketUnitPrice, taskEconomics } from '../lib/calc';
 import { adjustQualityWeights, DEFAULT_QUALITY_WEIGHTS, getGatheringBonuses, weightedCatch, type GatheringBonuses } from '../lib/bonuses';
-import { fmt } from '../lib/format';
+import { fmt, pct } from '../lib/format';
 import { Card, CopyText, InfoLine, ItemGlyph, MerchantPriceLegend, PageHeader, SortHeader, Stat, Tag } from '../components/ui';
 import { GATHER_TASKS, SKILL_BY_ID, SKILLS } from '../data/seed';
 import { QUALITY_COLOR, QUALITY_LABEL, QUALITY_ORDER } from '../lib/items';
@@ -26,6 +26,85 @@ const KIND_LABEL: Record<string, string> = {
   farm: '种植',
   husbandry: '饲养',
 };
+
+function pathLength(waypoints: unknown): number {
+  if (!Array.isArray(waypoints) || waypoints.length < 4) return 0;
+  let total = 0;
+  for (let index = 2; index < waypoints.length; index += 2) {
+    const dx = Number(waypoints[index]) - Number(waypoints[index - 2]);
+    const dy = Number(waypoints[index + 1]) - Number(waypoints[index - 1]);
+    if (Number.isFinite(dx) && Number.isFinite(dy)) total += Math.hypot(dx, dy);
+  }
+  return total;
+}
+
+type WorkTrip = {
+  seconds: number;
+  source: 'measured' | 'manual';
+  at: number;
+};
+
+const WORK_TRIPS_KEY = 'tianji-work-trips-v1';
+
+function loadWorkTrips(): Record<string, WorkTrip> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(WORK_TRIPS_KEY) || '{}') as Record<string, unknown>;
+    const result: Record<string, WorkTrip> = {};
+    Object.entries(raw).forEach(([workId, value]) => {
+      if (!value || typeof value !== 'object') return;
+      const row = value as Record<string, unknown>;
+      const seconds = Number(row.seconds);
+      if (!Number.isFinite(seconds) || seconds < 0) return;
+      result[workId] = {
+        seconds,
+        source: row.source === 'manual' ? 'manual' : 'measured',
+        at: Number(row.at) || 0,
+      };
+    });
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function activeTripInfo(active: unknown): { seconds: number; expectedSeconds: number; nodeId: string; workId: string } | null {
+  if (!active || typeof active !== 'object') return null;
+  const task = active as Record<string, unknown>;
+  const journey = task.journey as Record<string, unknown> | undefined;
+  if (!journey || typeof journey !== 'object') return null;
+  const transfer = Number(journey.transferMs ?? journey.depositMs) || 2000;
+  const speedOf = (motion?: Record<string, unknown>) => Math.max(0.1, Number(motion?.speed) || 6);
+  const secondsOf = (to?: Record<string, unknown>, from?: Record<string, unknown>) => {
+    const toMs = (pathLength(to?.waypoints) / speedOf(to)) * 1000;
+    const fromMs = (pathLength(from?.waypoints) / speedOf(from)) * 1000;
+    if (!(toMs > 0) || !(fromMs > 0)) return 0;
+    return Math.round((toMs + fromMs + transfer) / 100) / 10;
+  };
+  const spots = Array.isArray(journey.spots) ? (journey.spots as Array<Record<string, unknown>>) : [];
+  const weighted = spots
+    .map((row) => ({
+      weight: Math.max(0.0001, Number(row.weight) || 1),
+      seconds: secondsOf(row.toWarehouse as Record<string, unknown> | undefined, row.fromWarehouse as Record<string, unknown> | undefined),
+    }))
+    .filter((row) => row.seconds > 0);
+  const nodeId = String(task.nodeId ?? '');
+  const currentSpot = spots.find((row) => String(row.nodeId ?? '') === nodeId)
+    ?? (journey.toWarehouse || journey.fromWarehouse ? journey : null);
+  const currentSeconds = currentSpot
+    ? secondsOf(currentSpot.toWarehouse as Record<string, unknown> | undefined, currentSpot.fromWarehouse as Record<string, unknown> | undefined)
+    : 0;
+  const totalWeight = weighted.reduce((sum, row) => sum + row.weight, 0);
+  const expectedSeconds = totalWeight > 0
+    ? Math.round((weighted.reduce((sum, row) => sum + row.seconds * row.weight, 0) / totalWeight) * 10) / 10
+    : currentSeconds;
+  if (!(expectedSeconds > 0)) return null;
+  return {
+    seconds: currentSeconds || expectedSeconds,
+    expectedSeconds,
+    nodeId,
+    workId: String(task.workId ?? ''),
+  };
+}
 
 type SortKey = 'name' | 'kind' | 'level' | 'profit' | 'xp' | 'rounds';
 
@@ -48,6 +127,29 @@ export function Gathering() {
   const [xpBonus, setXpBonus] = useState(0);
   const [costPerHour, setCostPerHour] = useState(0);
   const [autoCalc, setAutoCalc] = useState(true);
+  const [bagItems, setBagItems] = useState(39);
+  const [workTrips, setWorkTrips] = useState<Record<string, WorkTrip>>(loadWorkTrips);
+  const activeTrip = useMemo(() => activeTripInfo(profile.activeTask), [profile.activeTask]);
+  const tripFor = (workId: string) => workTrips[workId]?.seconds ?? 0;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(WORK_TRIPS_KEY, JSON.stringify(workTrips));
+    } catch { /* ignore */ }
+  }, [workTrips]);
+
+  useEffect(() => {
+    if (!activeTrip || !activeTrip.workId || !(activeTrip.expectedSeconds > 0)) return;
+    setWorkTrips((prev) => {
+      const existing = prev[activeTrip.workId];
+      if (existing && existing.source === 'manual') return prev;
+      if (existing && Math.abs(existing.seconds - activeTrip.expectedSeconds) < 0.05) return prev;
+      return {
+        ...prev,
+        [activeTrip.workId]: { seconds: activeTrip.expectedSeconds, source: 'measured', at: Date.now() },
+      };
+    });
+  }, [activeTrip]);
 
   useEffect(() => {
     const next = searchParams.get('skill');
@@ -73,7 +175,7 @@ export function Gathering() {
       };
       const speed = autoCalc ? bonuses.levelSpeed + bonuses.toolSpeed : speedBonus;
       const xp = autoCalc ? bonuses.xpPercent / 100 : xpBonus;
-      const econ = taskEconomics(econTask, prices, settings.priceMode, settings.taxRate, itemMap, speed, yieldBonus, costPerHour, xp, settings.priceRules);
+      const econ = taskEconomics(econTask, prices, settings.priceMode, settings.taxRate, itemMap, speed, yieldBonus, costPerHour, xp, settings.priceRules, tripFor(task.id), bagItems);
       let priceWarning = false;
       let tradeWarning = false;
       econ.outputs.forEach((output) => {
@@ -87,7 +189,7 @@ export function Gathering() {
       });
       return { task, econ, level, bonuses, catchStats, locked: level < task.level, priceWarning, tradeWarning };
     }).sort((a, b) => b.econ.profitPerHour - a.econ.profitPerHour);
-  }, [prices, settings, itemMap, profile, speedBonus, yieldBonus, costPerHour, xpBonus, autoCalc]);
+  }, [prices, settings, itemMap, profile, speedBonus, yieldBonus, costPerHour, xpBonus, autoCalc, workTrips, bagItems]);
 
   const filtered = entries
     .filter((entry) => {
@@ -123,9 +225,9 @@ export function Gathering() {
     };
     return {
       ...selected,
-      econ: taskEconomics(econTask, prices, settings.priceMode, settings.taxRate, itemMap, speed, yieldBonus, costPerHour, xp, settings.priceRules),
+      econ: taskEconomics(econTask, prices, settings.priceMode, settings.taxRate, itemMap, speed, yieldBonus, costPerHour, xp, settings.priceRules, tripFor(selected.task.id), bagItems),
     };
-  }, [selected, prices, settings, itemMap, speedBonus, yieldBonus, costPerHour, xpBonus, autoCalc]);
+  }, [selected, prices, settings, itemMap, speedBonus, yieldBonus, costPerHour, xpBonus, autoCalc, workTrips, bagItems]);
 
   const gameBonuses = profile.bonuses;
 
@@ -140,6 +242,10 @@ export function Gathering() {
     ? detail.bonuses.levelSpeed + detail.bonuses.toolSpeed
     : speedBonus;
   const effectiveXp = autoCalc && detail ? detail.bonuses.xpPercent / 100 : xpBonus;
+  const perBag = detail?.econ.itemsPerTrip || 1;
+  const workSecPerBag = detail ? detail.econ.workCycle * perBag : 0;
+  const tripSecPerBag = detail?.econ.tripSeconds ?? 0;
+  const totalSecPerBag = workSecPerBag + tripSecPerBag;
   const sourceLabel = (source: GatheringBonuses['toolSource']) => (
     source === 'equipment' ? '装备' : source === 'panel' ? '面板' : '无'
   );
@@ -171,7 +277,7 @@ export function Gathering() {
       <PageHeader
         eyebrow="GATHERING"
         title="采集 · 种植 · 饲养"
-        desc="按单次耗时、期望产出与当前价格估算每小时收益；等级、装备和当前增益会自动计算，也可切到手动调整。"
+        desc="按单次耗时（含仓库往返）、期望产出与当前价格估算每小时收益；等级、装备和当前增益会自动计算，也可切到手动调整。"
       />
 
       <div className="grid-3">
@@ -205,7 +311,7 @@ export function Gathering() {
         <div className="space-y-4">
           <Card
             title="任务收益"
-            subtitle="包含采集、垂钓、种植与饲养"
+            subtitle="包含采集、垂钓、种植与饲养 · 往返按工作记录，未记录的按 0 秒"
             bodyClassName="p-0"
             actions={
               <div className="flex flex-wrap items-center gap-1.5">
@@ -264,6 +370,7 @@ export function Gathering() {
                           <span className="text-jade"><Pickaxe size={12} /></span>
                           <span className="truncate text-ink">{entry.task.name}</span>
                           {entry.locked && <Tag tone="danger">未达</Tag>}
+                          {entry.econ.tripSeconds <= 0 ? <Tag>未记往返</Tag> : null}
                         </div>
                         <div className="ml-5 truncate text-[9px] text-muted/70">{entry.task.location}</div>
                       </td>
@@ -340,7 +447,9 @@ export function Gathering() {
               <div className="grid grid-cols-2 gap-x-4 border-b border-line pb-2">
                 <InfoLine k="技能" v={`${SKILL_BY_ID[detail.task.skill]?.name} Lv.${detail.task.level}`} />
                 <InfoLine k="类型" v={KIND_LABEL[detail.task.kind]} />
-                <InfoLine k="单次耗时" v={`${detail.econ.cycleTime.toFixed(1)} 秒`} />
+                <InfoLine k="单次耗时（含往返）" v={`${detail.econ.cycleTime.toFixed(1)} 秒`} />
+                <InfoLine k="其中采集" v={`${detail.econ.workCycle.toFixed(1)} 秒`} />
+                <InfoLine k="仓库往返 / 趟" v={`${detail.econ.tripSeconds.toFixed(1)} 秒`} />
                 <InfoLine k="单次经验" v={fmt(detail.econ.xpPerRun, 2)} />
               </div>
               <div className="mt-1 text-[9px] text-muted">
@@ -398,6 +507,73 @@ export function Gathering() {
                 </label>
               </div>
 
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <label>
+                  <span className="field-label">每趟仓库份数</span>
+                  <input className="input h-8 text-right text-[11px]" type="number" min={1} step={1} value={bagItems} onChange={(event) => setBagItems(Math.max(1, Math.round(Number(event.target.value) || 1)))} />
+                </label>
+                <label>
+                  <span className="field-label">
+                    仓库往返 · 秒
+                    <span className="ml-1 text-muted/60">
+                      {workTrips[detail.task.id]?.source === 'manual' ? '手动' : workTrips[detail.task.id] ? '自动' : '未记录'}
+                    </span>
+                  </span>
+                  <input
+                    className="input h-8 text-right text-[11px]"
+                    type="number"
+                    min={0}
+                    step={0.1}
+                    placeholder="未记录"
+                    value={workTrips[detail.task.id] ? workTrips[detail.task.id].seconds : ''}
+                    onChange={(event) => {
+                      const raw = event.target.value;
+                      if (raw === '') {
+                        setWorkTrips((prev) => {
+                          const next = { ...prev };
+                          delete next[detail.task.id];
+                          return next;
+                        });
+                        return;
+                      }
+                      const seconds = Math.max(0, Number(raw) || 0);
+                      setWorkTrips((prev) => ({
+                        ...prev,
+                        [detail.task.id]: { seconds, source: 'manual', at: Date.now() },
+                      }));
+                    }}
+                  />
+                </label>
+              </div>
+              {activeTrip ? (
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[9px] text-muted">
+                  {activeTrip.workId === detail.task.id ? (
+                    <span>
+                      当前任务实测往返 <b className="text-gold">{activeTrip.seconds.toFixed(1)}s</b>
+                      {Math.abs(activeTrip.expectedSeconds - activeTrip.seconds) >= 0.05
+                        ? <>（各点平均 {activeTrip.expectedSeconds.toFixed(1)}s）</>
+                        : null}
+                    </span>
+                  ) : (
+                    <span>当前任务属于其他工作，未套用它的往返</span>
+                  )}
+                  {activeTrip.workId === detail.task.id ? (
+                    <button
+                      className="btn btn-sm"
+                      onClick={() => setWorkTrips((prev) => ({
+                        ...prev,
+                        [detail.task.id]: { seconds: activeTrip.expectedSeconds, source: 'measured', at: Date.now() },
+                      }))}
+                    >
+                      按平均重记
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+              <p className="mt-1 text-[9px] leading-4 text-muted/70">
+                往返按工作分别记录：当前导入的任务会自动记录；其他工作跑一次并同步后也会记录。没记录的工作按 0 秒计算，可手动填。
+              </p>
+
               <div className="mt-4 grid grid-cols-2 gap-x-4 border-y border-line py-2">
                 <InfoLine k="产出价值 / 次" v={fmt(detail.econ.outputValue, 0)} />
                 <InfoLine k="税费 / 次" v={fmt(detail.econ.tax, 0)} tone="danger" />
@@ -405,6 +581,23 @@ export function Gathering() {
                 <InfoLine k="利润 / 小时" v={fmt(detail.econ.profitPerHour, 0)} tone="gold" />
                 <InfoLine k="经验 / 小时" v={fmt(detail.econ.xpPerHour, 0)} />
                 <InfoLine k="执行次数 / 小时" v={detail.econ.expectedItemsPerHour.toFixed(1)} />
+              </div>
+
+              <div className="mt-3 rounded-lg border border-line px-2.5 py-2">
+                <div className="flex items-center justify-between text-[9px] text-muted">
+                  <span>工时构成 · 每 {perBag} 份</span>
+                  <span className="num">{totalSecPerBag.toFixed(1)}s</span>
+                </div>
+                <div className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-line">
+                  <div className="h-full bg-jade/60" style={{ width: `${detail.econ.workShare * 100}%` }} />
+                  {detail.econ.tripShare > 0 ? (
+                    <div className="h-full bg-gold/60" style={{ width: `${detail.econ.tripShare * 100}%` }} />
+                  ) : null}
+                </div>
+                <div className="mt-1 flex justify-between gap-2 text-[10px]">
+                  <span className="text-jade">采集 {workSecPerBag.toFixed(1)}s · {pct(detail.econ.workShare, 1)}</span>
+                  <span className="text-gold">往返 {tripSecPerBag.toFixed(1)}s · {pct(detail.econ.tripShare, 1)}</span>
+                </div>
               </div>
 
               <div className="mt-3">
@@ -493,7 +686,7 @@ export function Gathering() {
 
             <Card title="计算说明">
               <p className="text-[10px] leading-5 text-muted">
-                产出按区间平均值 × 产量加成计算；单次耗时 = 基础耗时 ÷ (1 + 速度加成)；单次经验 = 基础经验 × (1 + 经验加成)。
+                产出按区间平均值 × 产量加成计算；单次采集耗时 = 基础耗时 ÷ (1 + 速度加成)，再按每趟份数摊入仓库往返时间，利润/小时和经验/小时都使用含往返的耗时；单次经验 = 基础经验 × (1 + 经验加成)。
                 税费从产出价值中扣除，工具成本按每小时折算。游戏面板里的“约 2.6 秒 / 经验 +2.82”就是基础 3 秒、2 经验叠加等级/工具/经验加成后的结果。
                 游戏内的天气、地力、稀有产出与工具耐久没有自动纳入，建议把它们折算进「产量加成」或「成本」。
               </p>

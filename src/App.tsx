@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { HashRouter, Link, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Link, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import {
   Database,
   FlaskConical,
@@ -32,7 +32,7 @@ const Gathering = lazy(() => import('./pages/Gathering').then((module) => ({ def
 const Combat = lazy(() => import('./pages/Combat').then((module) => ({ default: module.Combat })));
 const DataPage = lazy(() => import('./pages/DataPage').then((module) => ({ default: module.DataPage })));
 import { DAO_GROUPS, SKILL_BY_ID } from './data/seed';
-import { BRIDGE_PROTOCOL, SITE_VERSION } from './version';
+import { BRIDGE_PROTOCOL, SCRIPT_VERSION, SITE_URL, SITE_VERSION } from './version';
 
 const NAV = [
   { to: '/', label: '总览', icon: LayoutDashboard, desc: '角色与收益概览' },
@@ -44,6 +44,62 @@ const NAV = [
 ];
 
 const seenImportIds = new Set<string>();
+const SCRIPT_UPDATE_DISMISS_KEY = 'tianji-script-update-dismissed';
+const SITE_DESCRIPTION = '修仙世界（xxidle）辅助计算站：坊市行情与利润排行、制作/采集/战斗收益、角色存档导入和本地价格历史。所有计算在浏览器本地完成，免费使用。';
+const SITE_TITLE_SUFFIX = ' · 天机阁 · 修仙世界辅助计算站';
+const BASENAME = import.meta.env.BASE_URL.replace(/\/$/, '') || '/';
+
+function versionParts(value: string): number[] {
+  return String(value)
+    .replace(/^v/i, '')
+    .split('.')
+    .map((part) => Number(part.replace(/[^\d].*$/, '')) || 0);
+}
+
+function isOlderVersion(installed: string, latest: string): boolean {
+  const a = versionParts(installed);
+  const b = versionParts(latest);
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const left = a[index] ?? 0;
+    const right = b[index] ?? 0;
+    if (left !== right) return left < right;
+  }
+  return false;
+}
+
+function probeScriptVersion(): Promise<{ version: string; protocol?: number } | null> {
+  return new Promise((resolve) => {
+    const id = `probe-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    let settled = false;
+    const finish = (value: { version: string; protocol?: number } | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      document.removeEventListener('tianji-sync-response', onResponse);
+      resolve(value);
+    };
+    const onResponse = (event: Event) => {
+      const raw = (event as CustomEvent<string>).detail;
+      if (typeof raw !== 'string') return;
+      let reply: { source?: string; id?: string; version?: unknown; protocol?: unknown };
+      try {
+        reply = JSON.parse(raw);
+      } catch {
+        return;
+      }
+      if (reply.source !== 'tianji-script' || reply.id !== id) return;
+      finish({
+        version: String(reply.version ?? ''),
+        protocol: typeof reply.protocol === 'number' ? reply.protocol : undefined,
+      });
+    };
+    document.addEventListener('tianji-sync-response', onResponse);
+    const timer = window.setTimeout(() => finish(null), 1600);
+    document.dispatchEvent(new CustomEvent('tianji-sync-request', {
+      detail: JSON.stringify({ source: 'tianji-site', action: 'probe', id }),
+    }));
+  });
+}
 
 function requestSiteBridge(): Promise<{ snapshot: unknown; capturedAt?: number }> {
   return new Promise((resolve, reject) => {
@@ -193,6 +249,7 @@ function Shell() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [autoStatus, setAutoStatus] = useState<'idle' | 'trying' | 'failed' | 'done'>('idle');
+  const [scriptUpdate, setScriptUpdate] = useState<{ installed: string; latest: string } | null>(null);
   const hasProfile = profiles.length > 0;
 
   useEffect(() => {
@@ -200,6 +257,40 @@ function Shell() {
     const metaTag = document.querySelector('meta[name="theme-color"]');
     metaTag?.setAttribute('content', theme === 'light' ? '#f2f5f2' : '#080c0b');
   }, [theme]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void probeScriptVersion().then((probe) => {
+      if (cancelled || !probe || !probe.version) return;
+      if (!isOlderVersion(probe.version, SCRIPT_VERSION)) return;
+      let dismissed = '';
+      try {
+        dismissed = localStorage.getItem(SCRIPT_UPDATE_DISMISS_KEY) || '';
+      } catch { /* ignore */ }
+      if (dismissed !== SCRIPT_VERSION) {
+        setScriptUpdate({ installed: probe.version, latest: SCRIPT_VERSION });
+      }
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    const page = pageMeta(location.pathname);
+    const title = `${page.title}${SITE_TITLE_SUFFIX}`;
+    const description = location.pathname === '/' ? SITE_DESCRIPTION : `${page.desc}。${SITE_DESCRIPTION}`;
+    document.title = title;
+    const updateMeta = (selector: string, attribute: string, value: string) => {
+      document.querySelector(selector)?.setAttribute(attribute, value);
+    };
+    updateMeta('meta[name="description"]', 'content', description);
+    updateMeta('meta[property="og:title"]', 'content', title);
+    updateMeta('meta[property="og:description"]', 'content', description);
+    updateMeta('meta[name="twitter:title"]', 'content', title);
+    updateMeta('meta[name="twitter:description"]', 'content', description);
+    const canonical = `${SITE_URL}${location.pathname === '/' ? '/' : location.pathname}`;
+    updateMeta('meta[property="og:url"]', 'content', canonical);
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href', canonical);
+  }, [location.pathname]);
 
   useEffect(() => {
     setSidebarOpen(false);
@@ -402,7 +493,10 @@ function Shell() {
           </button>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h2 className="truncate text-[15px] font-medium text-ink">{meta.title}</h2>
+              <h1 className="truncate text-[15px] font-medium text-ink">
+                {meta.title}
+                <span className="sr-only"> · 修仙世界辅助计算站</span>
+              </h1>
               <span className="hidden text-[10px] text-muted sm:inline">/ 修仙世界 · 天机阁</span>
             </div>
             <div className="hidden text-[9.5px] text-muted sm:block">{meta.desc}</div>
@@ -442,6 +536,29 @@ function Shell() {
             </button>
           </div>
         </header>
+
+        {scriptUpdate ? (
+          <div className="mx-3 mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-gold/30 bg-gold/[0.06] px-3 py-2 text-[10px]">
+            <Puzzle size={12} className="text-gold" />
+            <span className="text-muted">
+              脚本有更新：当前 <b className="text-ink">{scriptUpdate.installed}</b>，最新 <b className="text-gold">{scriptUpdate.latest}</b>
+            </span>
+            <a className="btn btn-sm border-gold/30 text-gold" href="/xxidle-tianji.user.js" target="_blank" rel="noreferrer">更新脚本</a>
+            <button
+              className="ml-auto text-[14px] leading-none text-muted hover:text-ink"
+              onClick={() => {
+                try {
+                  localStorage.setItem(SCRIPT_UPDATE_DISMISS_KEY, scriptUpdate.latest);
+                } catch { /* ignore */ }
+                setScriptUpdate(null);
+              }}
+              aria-label="忽略本次脚本更新提醒"
+              title="本次版本不再提醒"
+            >
+              ×
+            </button>
+          </div>
+        ) : null}
 
         {priceOpen && (
           <div className="fixed inset-0 z-40" onClick={closePriceSettings}>
@@ -486,7 +603,7 @@ function Shell() {
 
 export default function App() {
   return (
-    <HashRouter>
+    <BrowserRouter basename={BASENAME}>
       <ErrorBoundary>
         <Routes>
           <Route element={<Shell />}>
@@ -499,6 +616,6 @@ export default function App() {
           </Route>
         </Routes>
       </ErrorBoundary>
-    </HashRouter>
+    </BrowserRouter>
   );
 }

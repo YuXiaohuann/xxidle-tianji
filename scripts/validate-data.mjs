@@ -24,6 +24,16 @@ withVariants.forEach((work) => {
   });
 });
 
+const userScript = fs.readFileSync(path.join(root, 'public/xxidle-tianji.user.js'), 'utf8');
+const userScriptVersion = /@version\s+([0-9.]+)/.exec(userScript)?.[1];
+const versionSource = fs.readFileSync(path.join(root, 'src/version.ts'), 'utf8');
+const siteScriptVersion = /export const SCRIPT_VERSION = '([0-9.]+)'/.exec(versionSource)?.[1];
+if (!userScriptVersion) fail('用户脚本缺少 @version');
+if (!siteScriptVersion) fail('src/version.ts 缺少 SCRIPT_VERSION');
+if (userScriptVersion && siteScriptVersion && userScriptVersion !== siteScriptVersion) {
+  fail(`用户脚本版本 ${userScriptVersion} 与站点 SCRIPT_VERSION ${siteScriptVersion} 不一致`);
+}
+
 if (!process.exitCode) {
   console.log(`数据校验通过：${data.items.length} 物品 / ${crafted.length} 制作工作 / ${withVariants.length} 组品质变体`);
 }

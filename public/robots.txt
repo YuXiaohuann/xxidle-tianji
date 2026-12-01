@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /xxidle-tianji.user.js
+
+Sitemap: https://xxidle-tianji.pages.dev/sitemap.xml

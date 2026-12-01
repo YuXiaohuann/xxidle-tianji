@@ -131,7 +131,18 @@ export interface TaskEconomics {
   /** 计入经验加成后的单次经验。 */
   xpPerRun: number;
   xpPerHour: number;
+  /** 含仓库往返摊销后的单次耗时。 */
   cycleTime: number;
+  /** 纯采集单次耗时。 */
+  workCycle: number;
+  /** 每趟仓库往返耗时（秒）。 */
+  tripSeconds: number;
+  /** 每趟可采集份数。 */
+  itemsPerTrip: number;
+  /** 采集时间占比。 */
+  workShare: number;
+  /** 仓库往返时间占比。 */
+  tripShare: number;
   expectedItemsPerHour: number;
 }
 
@@ -146,10 +157,16 @@ export function taskEconomics(
   costPerHour = 0,
   xpBonus = 0,
   priceRules?: PriceRules,
+  tripSeconds = 0,
+  itemsPerTrip = 0,
 ): TaskEconomics {
   const outputBasis: PriceBasis = priceRules?.output ?? mode;
   const missing = priceRules?.missing ?? 'merchant';
-  const cycle = Math.max(1, task.time / (1 + clamp(speedBonus, 0, 2)));
+  const workCycle = Math.max(1, task.time / (1 + clamp(speedBonus, 0, 2)));
+  const perTrip = Math.max(0, itemsPerTrip);
+  const tripTime = Math.max(0, tripSeconds);
+  const tripPerItem = perTrip > 0 && tripTime > 0 ? tripTime / perTrip : 0;
+  const cycle = workCycle + tripPerItem;
   const outputs = task.outputs.map((output) => {
     const item = items[output.itemId];
     const raw = avg(output.min, output.max);
@@ -189,6 +206,11 @@ export function taskEconomics(
     xpPerRun,
     xpPerHour: (xpPerRun / cycle) * 3600,
     cycleTime: cycle,
+    workCycle,
+    tripSeconds: tripTime,
+    itemsPerTrip: perTrip,
+    workShare: cycle > 0 ? workCycle / cycle : 1,
+    tripShare: cycle > 0 ? tripPerItem / cycle : 0,
     expectedItemsPerHour: (1 / cycle) * 3600,
   };
 }

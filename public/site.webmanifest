@@ -1,0 +1,19 @@
+{
+  "name": "天机阁 · 修仙世界辅助计算站",
+  "short_name": "天机阁",
+  "description": "修仙世界（xxidle）行情、制作、采集、战斗收益计算器，数据只保存在本机浏览器。",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#080c0b",
+  "theme_color": "#080c0b",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

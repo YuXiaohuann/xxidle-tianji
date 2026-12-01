@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.4.1
-// @description  只读捕获 xxidle 角色存档、装备与坊市行情，支持天机阁站内同步
+// @version      0.7.0
+// @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
 // @match        https://xxidle-tianji.pages.dev/*
@@ -26,7 +26,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.4.1';
+  const SCRIPT_VERSION = '0.7.0';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const gmGet = typeof GM_getValue === 'function' ? GM_getValue : null;
@@ -167,6 +167,7 @@
     if (data.t === 'game_patch' && data.set) {
       state.save = mergeSave(state.save || {}, data.set);
     }
+    if (data.t === 'game' || data.t === 'game_patch') noteTaskFrame();
     if (data.t === 'market_summary') {
       ingestMarketRows(data.rows, data.full === true);
     }
@@ -889,6 +890,775 @@
     scheduleSnapshotSave();
   }
 
+  // ── 动作剩余时间（仓库往返 / 资源点距离 / 飞剑速度）──────────
+  const ETA_LINE_ID = 'tianji-eta-line';
+  const ETA_REALMS = ['ningqi', 'zhuji', 'jindan', 'yuanying', 'huashen', 'lianxu', 'heti', 'dacheng', 'dujie'];
+  const ETA_FLY_SPEED = 6;
+  const ETA_GROUND_SPEED = 4;
+  const ETA_SPEED_CAP = 0.1;
+  const ETA_POUCH_SLOTS = {
+    qiankun_pouch_1: 2,
+    qiankun_pouch_2: 4,
+    qiankun_pouch_3: 6,
+    qiankun_pouch_4: 9,
+    qiankun_pouch_5: 12,
+  };
+  const eta = {
+    el: null,
+    row: null,
+    observer: null,
+    key: '',
+    snapshotAt: 0,
+    settledAt: 0,
+    settledAtAt: 0,
+    workId: '',
+    generation: 0,
+    completed: -1,
+    completedAt: 0,
+    domCompleted: -1,
+    nextFindAt: 0,
+    text: '',
+    speed: null,
+    mismatch: '',
+    journey: null,
+    phase: '',
+    phaseAt: 0,
+    tripStartAt: 0,
+    tripStartDone: 0,
+    tripNodeId: '',
+    lastTripDone: 0,
+    depAt: 0,
+    retAt: 0,
+    tripSamples: [],
+    itemSamples: [],
+    learnedTripMs: 0,
+    learnedItemsPerTrip: 0,
+  };
+  const etaSkill = {
+    el: null,
+    anchor: null,
+    text: '',
+  };
+
+  function etaPad(value) {
+    return String(value).padStart(2, '0');
+  }
+
+  function etaDuration(ms) {
+    const total = Math.max(0, Math.round(ms / 1000));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = total % 60;
+    return hours > 0 ? `${hours}:${etaPad(minutes)}:${etaPad(seconds)}` : `${etaPad(minutes)}:${etaPad(seconds)}`;
+  }
+
+  function etaClock(ts) {
+    const date = new Date(ts);
+    const now = new Date();
+    const time = `${etaPad(date.getHours())}:${etaPad(date.getMinutes())}:${etaPad(date.getSeconds())}`;
+    return date.toDateString() === now.toDateString() ? time : `${date.getMonth() + 1}-${date.getDate()} ${time}`;
+  }
+
+  function etaRealmRank(id) {
+    return ETA_REALMS.indexOf(String(id || '').toLowerCase());
+  }
+
+  function etaCanFlyRealm(save) {
+    const realm = save && save.realm;
+    if (!realm || typeof realm !== 'object') return false;
+    const rank = etaRealmRank(realm.id);
+    const target = etaRealmRank('zhuji');
+    if (rank < 0 || target < 0) return false;
+    return rank > target || (rank === target && (Number(realm.stage) || 0) >= 1);
+  }
+
+  function etaSwordInfo(save) {
+    const sword = save && save.sword;
+    const raw = typeof sword === 'string'
+      ? sword
+      : sword && typeof sword === 'object'
+        ? String(sword.id || sword.instanceId || '')
+        : '';
+    const match = /~d(\d+)/.exec(raw);
+    return {
+      id: raw,
+      present: !!raw,
+      durability: match ? Number(match[1]) : raw ? 100 : 0,
+    };
+  }
+
+  function etaSwordBonus(save) {
+    let bonus = Number(save && save.swordBonus) || 0;
+    const gear = save && save.gearInstances;
+    if (gear && typeof gear === 'object') {
+      for (const instance of Object.values(gear)) {
+        const affixes = instance && instance.affixes;
+        if (!Array.isArray(affixes)) continue;
+        for (const affix of affixes) {
+          if (!affix || !/speed|move/i.test(String(affix.id || ''))) continue;
+          const value = Number(affix.value) || 0;
+          bonus += value > 1 ? value / 100 : value;
+        }
+      }
+    }
+    return Math.max(0, Math.min(ETA_SPEED_CAP, bonus));
+  }
+
+  function etaMovementRank(save) {
+    const collection = save && save.collection;
+    const ranks = collection && collection.ranks;
+    return Number(ranks && ranks.movement) || 0;
+  }
+
+  function etaMembershipActive(save) {
+    const raw = save && save.membership;
+    const at = Number(save && save.settledAt) || Date.now();
+    if (Array.isArray(raw)) return raw.some((row) => etaActiveAt(row, at));
+    if (raw && typeof raw === 'object') {
+      if (Array.isArray(raw.list)) return raw.list.some((row) => etaActiveAt(row, at));
+      return etaActiveAt(raw, at);
+    }
+    return false;
+  }
+
+  function etaBagInfo(save) {
+    const pouch = String((save && save.pouch) || '').split('~')[0];
+    const slots = ETA_POUCH_SLOTS[pouch] || 0;
+    const membership = etaMembershipActive(save) ? 10 : 0;
+    const capacity = 28 + slots + membership;
+    const inventory = (save && save.inventory) || {};
+    const carried = (save && save.carried) || {};
+    let foodSlots = 0;
+    for (const qty of Object.values(carried)) {
+      const value = Math.max(0, Number(qty) || 0);
+      if (value > 0) foodSlots += Math.ceil(value / 10);
+    }
+    let used = foodSlots;
+    for (const qty of Object.values(inventory)) used += Math.max(0, Number(qty) || 0);
+    return {
+      capacity,
+      used,
+      free: Math.max(0, capacity - used),
+      foodSlots,
+      slots,
+      membership,
+    };
+  }
+
+  function etaActiveAt(value, at) {
+    if (!value || typeof value !== 'object') return false;
+    if (typeof value.startsAt === 'number' && value.startsAt > at) return false;
+    if (typeof value.expiresAt === 'number' && value.expiresAt <= at) return false;
+    return true;
+  }
+
+  function etaSpeedBuff(save, at) {
+    if (!save) return 0;
+    const sources = [];
+    if (Array.isArray(save.meals)) sources.push(...save.meals);
+    for (const key of ['tea', 'celebrationBuff', 'feast']) {
+      if (save[key] && typeof save[key] === 'object') sources.push(save[key]);
+    }
+    const world = save.world;
+    if (Array.isArray(world)) sources.push(...world);
+    else if (world && typeof world === 'object') {
+      if (Array.isArray(world.effects)) sources.push(...world.effects);
+      if (Array.isArray(world.buffs)) sources.push(...world.buffs);
+    }
+    let buff = 0;
+    for (const row of sources) {
+      if (!etaActiveAt(row, at)) continue;
+      const kind = String(row.id || row.kind || row.source || '');
+      for (const key of ['moveSpeed', 'movementSpeed', 'speed']) {
+        if (!(key in row)) continue;
+        if (key === 'speed' && !/move|travel|speed/i.test(kind)) continue;
+        const value = Number(row[key]);
+        if (Number.isFinite(value) && value !== 0) buff += value > 1 ? value / 100 : value;
+      }
+    }
+    return buff;
+  }
+
+  function etaDeriveSpeed(save) {
+    const sword = etaSwordInfo(save);
+    const canFly = sword.present && sword.durability > 1 && etaCanFlyRealm(save) && (!save || save.swordFlight !== false);
+    const bonus = etaSwordBonus(save);
+    const flying = ETA_FLY_SPEED * (1 + bonus);
+    const movement = etaMovementRank(save);
+    const buff = etaSpeedBuff(save, Number(save && save.settledAt) || Date.now());
+    const ground = ETA_GROUND_SPEED * (1 + movement / 100 + buff);
+    return {
+      canFly,
+      fly: canFly,
+      speed: canFly ? flying : ground,
+      flying,
+      ground,
+      bonus,
+      movement,
+      buff,
+      durability: sword.durability,
+      sword: sword.id,
+      source: canFly ? 'sword' : 'ground',
+    };
+  }
+
+  function etaPathLength(waypoints) {
+    if (!Array.isArray(waypoints) || waypoints.length < 4) return 0;
+    let total = 0;
+    for (let index = 2; index < waypoints.length; index += 2) {
+      const dx = Number(waypoints[index]) - Number(waypoints[index - 2]);
+      const dy = Number(waypoints[index + 1]) - Number(waypoints[index - 1]);
+      if (Number.isFinite(dx) && Number.isFinite(dy)) total += Math.hypot(dx, dy);
+    }
+    return total;
+  }
+
+  function etaMotion(motion, derived) {
+    if (!motion || typeof motion !== 'object') return null;
+    const length = etaPathLength(motion.waypoints);
+    const pathSpeed = Number(motion.speed) || 0;
+    const pathFly = motion.fly === true;
+    let speed = pathSpeed || (derived ? derived.speed : ETA_FLY_SPEED);
+    let fly = pathSpeed > 0 ? pathFly : !!(derived && derived.fly);
+    let mismatch = '';
+    if (derived) {
+      if (!pathSpeed) {
+        speed = derived.speed;
+        fly = derived.fly;
+      } else if (pathFly !== derived.fly) {
+        speed = derived.speed;
+        fly = derived.fly;
+        mismatch = 'fly';
+      } else if (Math.abs(pathSpeed - derived.speed) > Math.max(0.15, derived.speed * 0.1)) {
+        // 同一套飞行/地面状态但速度对不上：路径是客户端实际算出来的，先信路径，
+        // 只把差异记下来，避免反推公式漏掉 buff 时把 ETA 改坏。
+        mismatch = 'speed';
+      }
+    }
+    return {
+      length,
+      speed,
+      fly,
+      ms: speed > 0 ? (length / speed) * 1000 : 0,
+      mismatch,
+    };
+  }
+
+  function etaJourney(task, derived) {
+    const journey = task && (task.journey || task.crafting);
+    if (!journey || typeof journey !== 'object') return null;
+    const transfer = Number(journey.transferMs || journey.depositMs) || 2000;
+    const finish = journey.finishAfterTransfer === true;
+    const spots = Array.isArray(journey.spots) ? journey.spots : [];
+    const list = [];
+    for (const spot of spots) {
+      if (!spot || typeof spot !== 'object') continue;
+      const to = etaMotion(spot.toWarehouse, derived);
+      const from = etaMotion(spot.fromWarehouse, derived);
+      if (!to || !from) continue;
+      list.push({
+        nodeId: spot.nodeId || '',
+        weight: Number(spot.weight) || 1,
+        to,
+        from,
+        tripMs: to.ms + transfer + from.ms,
+      });
+    }
+    if (!list.length) {
+      const to = etaMotion(journey.toWarehouse, derived);
+      const from = etaMotion(journey.fromWarehouse, derived);
+      if (to && from) {
+        list.push({
+          nodeId: task.nodeId || '',
+          weight: 1,
+          to,
+          from,
+          tripMs: to.ms + transfer + from.ms,
+        });
+      }
+    }
+    if (!list.length) return null;
+    const weightSum = list.reduce((sum, spot) => sum + spot.weight, 0) || 1;
+    for (const spot of list) spot.share = spot.weight / weightSum;
+    const current = list.find((spot) => spot.nodeId && spot.nodeId === task.nodeId)
+      || list.find((spot) => spot.nodeId && spot.nodeId === journey.nodeId)
+      || list[0];
+    return {
+      list,
+      current,
+      expected: list.reduce((sum, spot) => sum + spot.share * spot.tripMs, 0),
+      transfer,
+      finish,
+      phase: journey.phase || '',
+      endsAt: Number(journey.endsAt) || 0,
+      nodeId: journey.nodeId || task.nodeId || '',
+    };
+  }
+
+  function etaObservePhase(previous, current, journey, now) {
+    const completed = Number(state.save && state.save.task && state.save.task.completed) || 0;
+    if (current === 'to_warehouse' && previous !== 'to_warehouse') {
+      const items = completed - (eta.lastTripDone || 0);
+      if (items >= 20) {
+        eta.itemSamples.push(items);
+        if (eta.itemSamples.length > 5) eta.itemSamples.shift();
+        const sortedItems = eta.itemSamples.slice().sort((a, b) => a - b);
+        eta.learnedItemsPerTrip = sortedItems[Math.floor(sortedItems.length / 2)] || 0;
+      }
+      eta.lastTripDone = completed;
+      eta.tripStartAt = now;
+      eta.tripStartDone = completed;
+      eta.tripNodeId = journey && journey.current ? journey.current.nodeId : '';
+    }
+    if (current === 'depositing' && previous !== 'depositing') eta.depAt = now;
+    if (current === 'returning' && previous !== 'returning') eta.retAt = now;
+    if (current === 'gathering' && ['to_warehouse', 'depositing', 'returning'].includes(previous) && eta.tripStartAt) {
+      const tripMs = now - eta.tripStartAt;
+      if (tripMs > 1000 && tripMs < 10 * 60 * 1000) {
+        eta.tripSamples.push(tripMs);
+        if (eta.tripSamples.length > 5) eta.tripSamples.shift();
+        const sortedTrips = eta.tripSamples.slice().sort((a, b) => a - b);
+        eta.learnedTripMs = sortedTrips[Math.floor(sortedTrips.length / 2)] || 0;
+      }
+      eta.tripStartAt = 0;
+      eta.tripStartDone = 0;
+    }
+  }
+
+  function etaUpdateContext(now) {
+    const save = state.save;
+    const task = save && save.task;
+    if (!task || typeof task !== 'object') {
+      eta.journey = null;
+      eta.phase = '';
+      return;
+    }
+    const derived = etaDeriveSpeed(save);
+    eta.speed = derived;
+    const journey = etaJourney(task, derived);
+    eta.journey = journey;
+    if (!journey) {
+      eta.mismatch = '';
+      eta.phase = '';
+      return;
+    }
+    eta.mismatch = [
+      journey.current && journey.current.to.mismatch,
+      journey.current && journey.current.from.mismatch,
+    ].filter(Boolean).join(',');
+    const phase = journey.phase || '';
+    if (phase !== eta.phase) {
+      const previous = eta.phase;
+      eta.phase = phase;
+      eta.phaseAt = now;
+      etaObservePhase(previous, phase, journey, now);
+    }
+  }
+
+  function noteTaskFrame() {
+    const save = state.save;
+    const task = save && save.task;
+    if (!task || typeof task !== 'object') return;
+    const now = Date.now();
+    const completed = Number(task.completed) || 0;
+    const generation = Number(task.generation) || 0;
+    if (generation !== eta.generation) {
+      eta.generation = generation;
+      eta.lastTripDone = 0;
+      eta.tripStartAt = 0;
+    }
+    if (task.workId !== eta.workId) {
+      eta.workId = task.workId || '';
+      eta.completed = completed;
+      eta.completedAt = now;
+      eta.domCompleted = -1;
+      eta.phase = '';
+      eta.tripStartAt = 0;
+      eta.tripStartDone = 0;
+      eta.lastTripDone = 0;
+      eta.tripSamples = [];
+      eta.itemSamples = [];
+      eta.learnedTripMs = 0;
+      eta.learnedItemsPerTrip = 0;
+    } else if (completed > eta.completed) {
+      eta.completed = completed;
+      eta.completedAt = now;
+    }
+    const key = [task.workId || '', task.cycleStartedAt || 0, task.cycleMs || 0, completed, save.settledAt || 0].join('|');
+    if (key !== eta.key) {
+      eta.key = key;
+      eta.snapshotAt = now;
+    }
+    const settledAt = Number(save.settledAt) || 0;
+    if (settledAt && settledAt !== eta.settledAt) {
+      eta.settledAt = settledAt;
+      eta.settledAtAt = now;
+    }
+    etaUpdateContext(now);
+  }
+
+  function etaCycleMs(task) {
+    const base = Number(task && task.cycleMs) || 0;
+    if (!base) return 0;
+    const activity = state.save && state.save.activityCurrent;
+    if (activity && activity.workId === task.workId) {
+      const cycles = Number(activity.cycles) || 0;
+      const worked = Number(activity.workedMs) || 0;
+      if (cycles >= 3 && worked > 0) {
+        const avg = worked / cycles;
+        if (Number.isFinite(avg) && avg > 0) return Math.min(base * 3, Math.max(base * 0.5, avg));
+      }
+    }
+    return base;
+  }
+
+  function etaNextAt(task, now) {
+    const cycleMs = Number(task.cycleMs) || 0;
+    const startedAt = Number(task.cycleStartedAt) || 0;
+    const settledAt = Number(state.save && state.save.settledAt) || 0;
+    if (cycleMs > 0 && startedAt > 0 && settledAt > 0 && eta.settledAtAt > 0 && now - eta.settledAtAt < 2000) {
+      const delta = startedAt + cycleMs - settledAt;
+      if (delta > -cycleMs * 2 && delta < cycleMs * 4) {
+        let next = eta.snapshotAt + delta;
+        const period = Number(task.cycleMs) || etaCycleMs(task) || cycleMs;
+        if (next < now - cycleMs && period > 0) {
+          next += Math.ceil((now - next) / period) * period;
+        }
+        return next;
+      }
+    }
+    const period = Number(task.cycleMs) || etaCycleMs(task) || cycleMs;
+    if (!period) return 0;
+    return (eta.completedAt || eta.snapshotAt || now) + period;
+  }
+
+  function etaLocalTime(ts) {
+    const settled = Number(state.save && state.save.settledAt) || 0;
+    if (ts && settled && eta.settledAtAt) return eta.settledAtAt + (ts - settled);
+    return ts;
+  }
+
+  function etaPhaseInfo(task, journey, cycleMs, now) {
+    if (!journey || !journey.phase) return { working: true, phase: '', label: '' };
+    const phase = journey.phase;
+    const endsAt = etaLocalTime(journey.endsAt);
+    const current = journey.current;
+    const toMs = current ? current.to.ms : 0;
+    const fromMs = current ? current.from.ms : 0;
+    const transfer = journey.transfer;
+    const finish = journey.finish;
+    let label = '';
+    let nextAt = 0;
+    switch (phase) {
+      case 'gathering':
+      case 'crafting':
+        return { working: true, phase, label: '' };
+      case 'to_warehouse':
+        label = '前往仓库';
+        nextAt = (endsAt || now + toMs) + transfer + (finish ? 0 : fromMs) + cycleMs;
+        break;
+      case 'depositing':
+        label = '存仓中';
+        nextAt = (endsAt || now + transfer) + (finish ? 0 : fromMs) + cycleMs;
+        break;
+      case 'returning':
+        label = '返回采集点';
+        nextAt = (endsAt || now + fromMs) + cycleMs;
+        break;
+      case 'outbound':
+        label = '前往采集点';
+        nextAt = (endsAt || now + fromMs) + cycleMs;
+        break;
+      case 'withdrawing':
+        label = '仓库取料';
+        nextAt = (endsAt || now) + cycleMs;
+        break;
+      case 'to_workbench':
+        label = '前往工作台';
+        nextAt = (endsAt || now + fromMs) + cycleMs;
+        break;
+      case 'homeward':
+        label = '回仓库';
+        nextAt = (endsAt || now) + cycleMs;
+        break;
+      default:
+        label = '动作切换中';
+        nextAt = (endsAt || now) + cycleMs;
+    }
+    if (!nextAt || nextAt < now - cycleMs * 3) nextAt = now + cycleMs;
+    return { working: false, phase, label, nextAt, endsAt };
+  }
+
+  function etaFindRow() {
+    if (!document.body) return null;
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (!node.nodeValue || node.nodeValue.indexOf('已做') < 0) continue;
+      let cursor = node.parentElement;
+      let best = null;
+      while (cursor && cursor !== document.body) {
+        const text = cursor.textContent || '';
+        if (text.length > 120) break;
+        const rect = cursor.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0 && /已做\s*[\d,]+\s*\/\s*(?:∞|\d+)\s*份/.test(text)) {
+          best = cursor;
+          break;
+        }
+        cursor = cursor.parentElement;
+      }
+      if (!best) continue;
+      // 直接用“已做…”所在的元素做锚点；它的父级通常是纵向 flex 列，
+      // 在它后面插入就是同一列里的下一行（不要再往上爬到 taskcard-head 横排）。
+      return best;
+    }
+    return null;
+  }
+
+  function etaReadDomProgress() {
+    if (!eta.row || !eta.row.isConnected) return null;
+    const match = /已做\s*([\d,]+)\s*\/\s*(∞|\d+)\s*份/.exec(eta.row.textContent || '');
+    if (!match) return null;
+    const completed = Number(match[1].replace(/,/g, ''));
+    if (!Number.isFinite(completed)) return null;
+    return { completed, quantity: match[2] === '∞' ? null : Number(match[2]) };
+  }
+
+  function etaEnsureLine(now) {
+    if (eta.el && eta.el.isConnected && eta.row && eta.row.isConnected) return true;
+    if (now < eta.nextFindAt) return false;
+    const row = etaFindRow();
+    if (!row) {
+      eta.row = null;
+      eta.nextFindAt = now + 1500;
+      return false;
+    }
+    eta.nextFindAt = 0;
+    if (!eta.el) {
+      eta.el = document.createElement('div');
+      eta.el.id = ETA_LINE_ID;
+      eta.el.style.cssText = [
+        'display:block',
+        'box-sizing:border-box',
+        'width:100%',
+        'align-self:stretch',
+        'margin:3px 0 0',
+        'padding:0',
+        'font-family:inherit',
+        'font-size:11px',
+        'font-weight:400',
+        'line-height:15px',
+        'letter-spacing:.02em',
+        'color:#a89880',
+        'text-align:left',
+        'white-space:nowrap',
+        'pointer-events:none',
+        'user-select:none',
+        'text-shadow:0 1px 2px rgba(0,0,0,.55)',
+      ].join(';');
+    }
+    const parent = row.parentElement;
+    let target = row;
+    if (parent) {
+      const style = getComputedStyle(parent);
+      if (style.display.indexOf('flex') >= 0 && style.flexDirection.indexOf('row') === 0) target = parent;
+    }
+    target.insertAdjacentElement('afterend', eta.el);
+    eta.row = row;
+    eta.el.style.display = '';
+    if (eta.observer) eta.observer.disconnect();
+    if (target.parentElement) {
+      eta.observer = new MutationObserver(() => {
+        if (eta.el && !eta.el.isConnected) {
+          eta.row = null;
+          etaEnsureLine(Date.now());
+        }
+      });
+      eta.observer.observe(target.parentElement, { childList: true });
+    }
+    return true;
+  }
+
+  function etaRender() {
+    const save = state.save;
+    const task = save && save.task;
+    const now = Date.now();
+    const taskQuantity = Number(task && task.quantity);
+    const finite = Number.isFinite(taskQuantity) && taskQuantity > 0;
+    if (!task || typeof task !== 'object' || !Number(task.cycleMs) || !finite || /^(?:hunt|fight)/i.test(String(task.workId || ''))) {
+      if (eta.el) eta.el.style.display = 'none';
+      return;
+    }
+    if (!etaEnsureLine(now)) {
+      if (eta.el) eta.el.style.display = 'none';
+      return;
+    }
+    const dom = etaReadDomProgress();
+    if (dom && dom.completed !== eta.domCompleted) {
+      if (eta.domCompleted >= 0) eta.completedAt = now;
+      eta.domCompleted = dom.completed;
+    }
+    const derived = eta.speed || etaDeriveSpeed(save);
+    const journey = eta.journey || etaJourney(task, derived);
+    const baseCycle = Number(task.cycleMs) || etaCycleMs(task);
+    const phase = etaPhaseInfo(task, journey, baseCycle, now);
+    const completed = dom ? dom.completed : Number(task.completed) || 0;
+    const left = taskQuantity - completed;
+    const bag = etaBagInfo(save);
+    const perTrip = eta.learnedItemsPerTrip >= 20
+      ? eta.learnedItemsPerTrip
+      : bag.capacity > 0
+        ? Math.max(1, bag.capacity - bag.foodSlots)
+        : 0;
+    const tripMs = eta.learnedTripMs > 1000
+      ? eta.learnedTripMs
+      : journey && journey.current
+        ? journey.current.tripMs
+        : journey
+          ? journey.expected
+          : 0;
+    let nextAt;
+    let moving = false;
+    let stale = false;
+    if (phase.working) {
+      const gap = now - (eta.completedAt || eta.snapshotAt || now);
+      const tripEstimate = eta.learnedTripMs
+        || (journey && journey.current ? journey.current.tripMs : journey ? journey.expected : baseCycle * 4);
+      if (gap > baseCycle * 1.8 && gap < tripEstimate * 1.8 + baseCycle * 2) {
+        moving = true;
+        nextAt = (eta.completedAt || now) + tripEstimate + baseCycle;
+      } else {
+        nextAt = etaNextAt(task, now);
+        stale = gap > baseCycle * 3 + 3000;
+      }
+    } else {
+      nextAt = phase.nextAt;
+    }
+    const finishAtWarehouse = !phase.working && journey && journey.finish && (phase.phase === 'to_warehouse' || phase.phase === 'depositing');
+    let futureTrips = 0;
+    if (!finishAtWarehouse && perTrip > 0 && tripMs > 0 && left > 0) {
+      if (phase.working && !moving) {
+        const since = eta.lastTripDone > 0
+          ? Math.max(0, completed - eta.lastTripDone)
+          : completed % perTrip;
+        let until = Math.max(0, perTrip - since);
+        if (eta.lastTripDone === 0 && completed === 0 && bag.free > 0) until = Math.min(until, bag.free);
+        if (left > until) futureTrips = Math.ceil((left - until) / perTrip);
+      } else {
+        futureTrips = Math.max(0, Math.ceil(left / perTrip) - 1);
+      }
+    }
+    let remain = Math.max(0, (left - 1) * baseCycle + (nextAt - now) + futureTrips * tripMs);
+    let text;
+    if (left <= 0) {
+      text = `本批已完成 · 共 ${completed} 份`;
+    } else if (finishAtWarehouse) {
+      const endAt = phase.phase === 'to_warehouse'
+        ? (phase.endsAt || now) + journey.transfer
+        : phase.endsAt || now;
+      remain = Math.max(0, endAt - now);
+      text = `到仓完成 · ${etaClock(endAt)}`;
+    } else if (!phase.working) {
+      const leg = Math.max(0, (phase.endsAt || now) - now);
+      text = `${phase.label} ${etaDuration(leg)} · ${etaClock(now + remain)} 完成`;
+    } else if (moving) {
+      text = `仓库往返中 · ${etaClock(now + remain)} 完成`;
+    } else if (stale) {
+      text = '等待游戏同步…';
+    } else {
+      text = `剩余 ${etaDuration(remain)} · ${etaClock(now + remain)} 完成`;
+    }
+    eta.el.style.display = '';
+    if (text !== eta.text) {
+      eta.text = text;
+      eta.el.textContent = text;
+    }
+  }
+
+  function etaSkillEnsure(anchor) {
+    if (!etaSkill.el) {
+      etaSkill.el = document.createElement('p');
+      etaSkill.el.id = 'tianji-skill-eta';
+      etaSkill.el.style.cssText = [
+        'margin:2px 0 0',
+        'padding:0',
+        'font-family:inherit',
+        'font-size:11px',
+        'font-weight:400',
+        'line-height:15px',
+        'letter-spacing:.02em',
+        'color:#a89880',
+        'text-align:left',
+        'white-space:nowrap',
+        'pointer-events:none',
+        'user-select:none',
+      ].join(';');
+    }
+    if (etaSkill.anchor !== anchor || etaSkill.el.previousElementSibling !== anchor || !etaSkill.el.isConnected) {
+      anchor.insertAdjacentElement('afterend', etaSkill.el);
+      etaSkill.anchor = anchor;
+    }
+    etaSkill.el.style.display = '';
+  }
+
+  function etaSkillRender() {
+    const plan = document.querySelector('.ledger-plan');
+    const mode = document.querySelector('#work-mode-quantity');
+    const chosen = !!(mode && mode.classList.contains('chosen'));
+    if (!plan || !chosen || plan.getBoundingClientRect().width <= 0) {
+      if (etaSkill.el) etaSkill.el.style.display = 'none';
+      return;
+    }
+    const anchor = [...plan.querySelectorAll('p')].find((node) => /采满\s*[\d,]+\s*份/.test(node.textContent || ''));
+    if (!anchor) {
+      if (etaSkill.el) etaSkill.el.style.display = 'none';
+      return;
+    }
+    const input = plan.querySelector('.quantity-row input');
+    const quantityText = /采满\s*([\d,]+)\s*份/.exec(anchor.textContent || '');
+    const quantity = input && input.value !== ''
+      ? Number(input.value) || 0
+      : quantityText
+        ? Number(quantityText[1].replace(/,/g, '')) || 0
+        : 0;
+    if (!(quantity > 0)) {
+      if (etaSkill.el) etaSkill.el.style.display = 'none';
+      return;
+    }
+    const info = document.querySelector('.ledger-info');
+    const row = document.querySelector('.ledger-row.running.selected');
+    const cycleMatch = /每份\s*([\d.]+)\s*秒/.exec((info && info.textContent) || '')
+      || /每份\s*([\d.]+)\s*秒/.exec((row && row.textContent) || '');
+    let cycle = cycleMatch ? Number(cycleMatch[1]) * 1000 : 0;
+    if (!(cycle > 0)) cycle = Number(state.save && state.save.task && state.save.task.cycleMs) || 0;
+    if (!(cycle > 0)) {
+      if (etaSkill.el) etaSkill.el.style.display = 'none';
+      return;
+    }
+    const save = state.save;
+    const bag = etaBagInfo(save);
+    const perTrip = eta.learnedItemsPerTrip >= 20
+      ? eta.learnedItemsPerTrip
+      : bag.capacity > 0
+        ? Math.max(1, bag.capacity - bag.foodSlots)
+        : 0;
+    const tripMs = eta.learnedTripMs > 1000
+      ? eta.learnedTripMs
+      : eta.journey && eta.journey.current
+        ? eta.journey.current.tripMs
+        : 0;
+    const trips = perTrip > 0 && tripMs > 0 && quantity > perTrip
+      ? Math.ceil((quantity - perTrip) / perTrip)
+      : 0;
+    const total = quantity * cycle + trips * tripMs;
+    const text = `预计 ${etaDuration(total)} · ${etaClock(Date.now() + total)} 完成`;
+    etaSkillEnsure(anchor);
+    if (text !== etaSkill.text) {
+      etaSkill.text = text;
+      etaSkill.el.textContent = text;
+    }
+  }
+
   function mount() {
     if (!document.documentElement.contains(host)) document.documentElement.appendChild(host);
   }
@@ -896,11 +1666,13 @@
   if (document.body) mount();
   else document.addEventListener('DOMContentLoaded', mount, { once: true });
 
-  // Keep status clock fresh while panel is open.
-  setInterval(() => {
-    if (panel.classList.contains('open')) updatePanel();
-  }, 3000);
+  // 动作栏剩余时间：250ms 刷新一次；标签页切回来时立即补算。
   setInterval(scanGameBonuses, 2500);
+  setInterval(etaRender, 250);
+  setInterval(etaSkillRender, 300);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) etaRender();
+  });
 
   // Debug API.
   window.__TIANJI__ = {
@@ -913,6 +1685,19 @@
     scanGameBonuses,
     get market() {
       return Array.from(state.marketItems.values());
+    },
+    get timer() {
+      return {
+        text: eta.text,
+        row: !!eta.row,
+        workId: eta.workId,
+        snapshotAt: eta.snapshotAt,
+        speed: eta.speed,
+        phase: eta.phase,
+        mismatch: eta.mismatch,
+        tripMs: eta.learnedTripMs,
+        itemsPerTrip: eta.learnedItemsPerTrip,
+      };
     },
   };
   try {
