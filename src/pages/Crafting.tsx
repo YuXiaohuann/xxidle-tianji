@@ -16,6 +16,7 @@ import { Card, CopyText, InfoLine, ItemGlyph, MerchantPriceLegend, PageHeader, P
 import { RECIPES, SKILL_BY_ID } from '../data/seed';
 import { QUALITY_COLOR, QUALITY_LABEL, QUALITY_ORDER, type Quality } from '../lib/items';
 import { buildItemMap } from '../lib/catalog';
+import { resolveSectBlessing, sectArtsHallXpPercent } from '../lib/sect';
 import { usesMerchantFallback, isTradeUnreliable } from '../lib/prices';
 import { useSort } from '../lib/useSort';
 
@@ -25,6 +26,8 @@ export function Crafting() {
   const profile = useStore((s) => s.profiles.find((p) => p.id === s.activeProfileId) ?? s.profiles[0]);
   const prices = useStore((s) => s.prices);
   const settings = useStore((s) => s.settings);
+  const sectBlessing = resolveSectBlessing(profile) ?? settings.sectBlessing ?? { type: 'none' as const, value: 0 };
+  const artsHallXp = sectArtsHallXpPercent(profile);
   const setTaxRate = useStore((s) => s.setTaxRate);
   const items = useCatalog();
   const itemMap = useMemo(() => buildItemMap(items), [items]);
@@ -47,6 +50,8 @@ export function Crafting() {
   const entries = useMemo(() => {
     return RECIPES.map((recipe) => {
       const econ = recipeEconomics(recipe, prices, settings.priceMode, settings.taxRate, settings.fee, itemMap, 1, settings.priceRules);
+      if (sectBlessing.type === 'qiaogong') econ.xpPerHour *= 1 + sectBlessing.value / 100;
+      if (artsHallXp) econ.xpPerHour *= 1 + artsHallXp / 100;
       const level = profile.skills[recipe.skill] ?? 0;
       const quality = (recipe.quality ?? 'ordinary') as Quality;
       let priceWarning = false;
@@ -95,11 +100,11 @@ export function Crafting() {
     ?? entries.find((e) => e.recipe.id === selectedId);
   const detail = useMemo(() => {
     if (!selected) return null;
-    return {
-      ...selected,
-      econ: recipeEconomics(selected.recipe, prices, settings.priceMode, settings.taxRate, settings.fee, itemMap, Math.max(1, quantity), settings.priceRules),
-    };
-  }, [selected, prices, settings, itemMap, quantity]);
+    const econ = recipeEconomics(selected.recipe, prices, settings.priceMode, settings.taxRate, settings.fee, itemMap, Math.max(1, quantity), settings.priceRules);
+    if (sectBlessing.type === 'qiaogong') econ.xpPerHour *= 1 + sectBlessing.value / 100;
+    if (artsHallXp) econ.xpPerHour *= 1 + artsHallXp / 100;
+    return { ...selected, econ };
+  }, [selected, prices, settings, itemMap, quantity, sectBlessing, artsHallXp]);
 
   const chartData = filtered.slice(0, 9).map((entry) => ({
     name: entry.recipe.name.replace('炼制', '').replace('锻造', '').replace('制作', '').replace('烹制', ''),
@@ -359,6 +364,14 @@ export function Crafting() {
                 <InfoLine k="每小时利润" v={fmt(detail.econ.profitPerHour, 0)} tone="gold" />
                 <InfoLine k="每小时经验" v={fmt(detail.econ.xpPerHour, 0)} />
               </div>
+              {(sectBlessing.type === 'qiaogong' || artsHallXp > 0) ? (
+                <p className="mt-2 text-[9px] text-jade/80">
+                  {sectBlessing.type === 'qiaogong' ? `宗门祈福 · 巧工 +${sectBlessing.value}%` : ''}
+                  {sectBlessing.type === 'qiaogong' && artsHallXp > 0 ? ' · ' : ''}
+                  {artsHallXp > 0 ? `百艺堂 +${artsHallXp}%` : ''}
+                  {' '}已计入每小时经验。
+                </p>
+              ) : null}
 
               <div className="mt-3">
                 <div className="text-[10px] text-muted">材料</div>

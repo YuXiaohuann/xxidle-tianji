@@ -86,6 +86,10 @@ export interface CharacterProfile {
   skillXpRemainders?: Record<string, number>;
   activeTask?: unknown;
   world?: unknown;
+  /** 游戏宗门状态（sect_state），含 blessings 时间跨度。 */
+  sect?: unknown;
+  /** 用户脚本从祈福面板自动读取的当前生效祝福。 */
+  sectBlessing?: SectBlessingSetting & { at?: number };
   insightLevel?: number;
   fortuneIncense?: unknown;
   worldAltar?: unknown;
@@ -139,12 +143,20 @@ export interface PriceSnapshot {
   prices: Record<string, { buy?: number; sell?: number; trade?: number; custom?: number }>;
 }
 
+export type SectBlessingType = 'none' | 'fengnian' | 'qiaogong' | 'zhanhuo' | 'juling';
+
+export interface SectBlessingSetting {
+  type: SectBlessingType;
+  value: number;
+}
+
 export interface Settings {
   theme: 'dark' | 'light';
   priceMode: PriceMode;
   priceRules: PriceRules;
   taxRate: number;
   fee: number;
+  sectBlessing: SectBlessingSetting;
 }
 
 export interface Ingredient {
@@ -258,6 +270,8 @@ export interface ImportedCharacter {
   skillXpRemainders?: Record<string, number>;
   activeTask?: unknown;
   world?: unknown;
+  sect?: unknown;
+  sectBlessing?: SectBlessingSetting & { at?: number };
   insightLevel?: number;
   fortuneIncense?: unknown;
   worldAltar?: unknown;

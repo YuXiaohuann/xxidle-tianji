@@ -9,6 +9,7 @@ import type {
   PricePoint,
   PriceRules,
   PriceSnapshot,
+  SectBlessingSetting,
   Settings,
   SnapshotPayload,
 } from '../types';
@@ -61,6 +62,7 @@ interface StoreState {
   setPriceRules: (rules: PriceRules) => void;
   setTaxRate: (rate: number) => void;
   setFee: (fee: number) => void;
+  setSectBlessing: (blessing: SectBlessingSetting) => void;
   setPrice: (itemId: string, patch: Partial<Pick<PricePoint, 'buy' | 'sell' | 'custom' | 'buyQty' | 'sellQty'>>) => void;
   toggleFavorite: (itemId: string) => void;
   clearSnapshots: () => void;
@@ -97,6 +99,7 @@ const initialSettings: Settings = {
   priceRules: { output: 'sell', input: 'buy', material: 'buy', missing: 'merchant' },
   taxRate: 0.03,
   fee: 0,
+  sectBlessing: { type: 'none', value: 0 },
 };
 
 function nowId() {
@@ -143,6 +146,7 @@ export const useStore = create<StoreState>()(
       setPriceRules: (priceRules) => set((s) => ({ settings: { ...s.settings, priceRules } })),
       setTaxRate: (taxRate) => set((s) => ({ settings: { ...s.settings, taxRate: Math.max(0, Math.min(0.5, taxRate)) } })),
       setFee: (fee) => set((s) => ({ settings: { ...s.settings, fee: Math.max(0, fee) } })),
+      setSectBlessing: (sectBlessing) => set((s) => ({ settings: { ...s.settings, sectBlessing } })),
 
       setPrice: (itemId, patch) =>
         set((s) => {
@@ -246,6 +250,8 @@ export const useStore = create<StoreState>()(
             skillXpRemainders: c.skillXpRemainders ?? existing?.skillXpRemainders,
             activeTask: c.activeTask ?? existing?.activeTask,
             world: c.world ?? existing?.world,
+            sect: c.sect ?? existing?.sect,
+            sectBlessing: c.sectBlessing ?? existing?.sectBlessing,
             insightLevel: c.insightLevel ?? existing?.insightLevel,
             fortuneIncense: c.fortuneIncense ?? existing?.fortuneIncense,
             worldAltar: c.worldAltar ?? existing?.worldAltar,

@@ -307,6 +307,11 @@ a {
     @apply sticky top-0 z-10 border-b border-line bg-panel2 px-3 py-2 text-left text-[10px] font-medium uppercase tracking-wider text-muted;
   }
 
+  .data-table th.text-right,
+  .data-table td.text-right {
+    text-align: right;
+  }
+
   .data-table td {
     @apply border-b border-line/60 px-3 py-2 align-middle;
   }

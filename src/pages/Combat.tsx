@@ -6,6 +6,7 @@ import { combatEstimate } from '../lib/calc';
 import { fmt, pct } from '../lib/format';
 import { Card, InfoLine, ItemGlyph, PageHeader, SortHeader, Stat, Tag } from '../components/ui';
 import { MONSTERS, SKILL_BY_ID } from '../data/seed';
+import { resolveSectBlessing, sectArtsHallXpPercent } from '../lib/sect';
 import { useSort } from '../lib/useSort';
 import { isTradeUnreliable, usesMerchantFallback } from '../lib/prices';
 import type { CombatParams } from '../types';
@@ -39,6 +40,8 @@ export function Combat() {
   const profile = useStore((s) => s.profiles.find((p) => p.id === s.activeProfileId) ?? s.profiles[0]);
   const prices = useStore((s) => s.prices);
   const settings = useStore((s) => s.settings);
+  const sectBlessing = resolveSectBlessing(profile) ?? settings.sectBlessing ?? { type: 'none' as const, value: 0 };
+  const artsHallXp = sectArtsHallXpPercent(profile);
   const items = useCatalog();
   const itemMap = useMemo(() => Object.fromEntries(items.map((i) => [i.id, i])), [items]);
 
@@ -49,10 +52,23 @@ export function Combat() {
 
   const entries = useMemo(
     () =>
-      MONSTERS.map((monster) => ({ monster, estimate: combatEstimate(params, monster, prices, settings.priceMode, itemMap, settings.priceRules) })).sort(
+      MONSTERS.map((monster) => {
+        const estimate = combatEstimate(params, monster, prices, settings.priceMode, itemMap, settings.priceRules);
+        if (artsHallXp) estimate.xpPerHour *= 1 + artsHallXp / 100;
+        if (sectBlessing.type === 'zhanhuo') {
+          const multiplier = 1 + sectBlessing.value / 100;
+          estimate.dropValue *= multiplier;
+          estimate.drops.forEach((drop) => {
+            drop.expected *= multiplier;
+            drop.subtotal *= multiplier;
+          });
+          estimate.profitPerHour = (estimate.stonesPerKill + estimate.dropValue - estimate.potionCost) * estimate.killsPerHour;
+        }
+        return { monster, estimate };
+      }).sort(
         (a, b) => b.estimate.profitPerHour - a.estimate.profitPerHour,
       ),
-    [params, prices, settings.priceRules, itemMap],
+    [params, prices, settings.priceRules, itemMap, sectBlessing, artsHallXp],
   );
 
   const filtered = entries
@@ -158,9 +174,13 @@ export function Combat() {
                 <InfoLine k="掉落价值 / 只" v={fmt(selected.estimate.dropValue, 0)} tone="gold" />
                 <InfoLine k="净利润 / 小时" v={fmt(selected.estimate.profitPerHour, 0)} tone={selected.estimate.profitPerHour >= 0 ? 'jade' : 'danger'} />
                 <InfoLine k="经验 / 小时" v={fmt(selected.estimate.xpPerHour, 0)} />
+                {artsHallXp > 0 ? <p className="mt-1 text-[9px] text-jade/80">百艺堂 +{artsHallXp}% 已计入术法经验。</p> : null}
                 <InfoLine k="承受伤害 / 小时" v={fmt(selected.estimate.incomingPerHour, 0)} />
                 <InfoLine k="药耗 / 小时" v={fmt(params.potionCostPerHour, 0)} />
               </div>
+              {sectBlessing.type === 'zhanhuo' ? (
+                <p className="mt-2 text-[9px] text-jade/80">宗门祈福 · 斩获 +{sectBlessing.value}% 已计入掉落期望（按额外掉落概率近似）。</p>
+              ) : null}
 
               <div className="mt-3">
                 <div className="text-[10px] text-muted">掉落期望</div>

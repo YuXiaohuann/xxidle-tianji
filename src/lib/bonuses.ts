@@ -1,5 +1,6 @@
 import type { CharacterProfile, GameBonuses, GatherTask, Item } from '../types';
-import { parseQualityId } from './items';
+import { parseQualityId, qualityItemName, qualityRank, type Quality } from './items';
+import { sectArtsHallXpPercent } from './sect';
 
 /** 客户端当前基础品质权重；品质加成尚未计入。 */
 export const DEFAULT_QUALITY_WEIGHTS = [
@@ -104,6 +105,12 @@ function directXpBonus(profile: CharacterProfile, task: GatherTask, now: number)
     beyond += number(row.beyondCapPercent);
   }
 
+  const artsHallXp = sectArtsHallXpPercent(profile);
+  if (artsHallXp > 0) {
+    hasBuffData = true;
+    capped += artsHallXp;
+  }
+
   if (!hasBuffData) return null;
   // 游戏采集经验常规上限 30%，破限部分另加。
   return Math.min(30, capped) + beyond;
@@ -122,19 +129,29 @@ function equippedTool(profile: CharacterProfile, task: GatherTask, items: Record
         : null;
   if (!instanceId) return null;
   const baseId = instanceId.split('~')[0];
-  const item = items[baseId];
-  const tool = item?.tool;
-  if (!tool || tool.skill !== task.skill) return null;
+  const parsed = parseQualityId(baseId);
+  const variant = items[baseId];
+  const base = items[parsed.baseId];
+  const item = variant ?? base;
+  const tool = variant?.tool ?? base?.tool;
+  if (!item || !tool || tool.skill !== task.skill) return null;
   const skillLevel = profile.skills[task.skill] ?? 0;
   if (skillLevel < tool.level) return null;
   const gearRecord = asRecord(profile.gear);
   const instance = asRecord(gearRecord?.[instanceId]);
-  const enhanceMatch = /~e(\d+)/.exec(instanceId);
-  const enhance = number(instance?.enhance) || (enhanceMatch ? Number(enhanceMatch[1]) : 0);
+  // 游戏实例 ID 可能是 ~e6，也可能是 ~d97e6（耐久 97 + 强化 6）。
+  const enhanceMatch = /~e(\d+)/.exec(instanceId) || /d\d+e(\d+)/.exec(instanceId);
+  const enhance = number(rawRecord?.enhance) || number(instance?.enhance) || (enhanceMatch ? Number(enhanceMatch[1]) : 0);
+  const rawQuality = typeof rawRecord?.quality === 'string' ? rawRecord.quality : undefined;
+  const itemQuality = typeof item.quality === 'string' ? item.quality : undefined;
+  // 品质变体的 tool 数值在游戏里随品质提高；目录里缺变体时按普通基底兜底。
+  const quality = (rawQuality || (parsed.quality !== 'ordinary' ? parsed.quality : itemQuality) || 'ordinary') as Quality;
+  const qualityMultiplier = 1 + qualityRank(quality) * 0.1;
+  const baseItem = base ?? item;
   return {
-    name: item.name,
-    // 游戏代码：tool.speedBonus + 强化等级 × 0.01
-    speed: tool.speedBonus + enhance * 0.01,
+    name: qualityItemName(baseItem.name, quality),
+    // 游戏代码：tool.speedBonus（已含品质）+ 强化等级 × 0.01
+    speed: tool.speedBonus * qualityMultiplier + enhance * 0.01,
   };
 }
 

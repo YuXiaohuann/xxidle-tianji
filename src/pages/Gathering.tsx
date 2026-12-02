@@ -10,7 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { useStore, useCatalog } from '../store/useStore';
+import { useStore, useCatalogMap } from '../store/useStore';
 import { marketUnitPrice, taskEconomics } from '../lib/calc';
 import { adjustQualityWeights, DEFAULT_QUALITY_WEIGHTS, getGatheringBonuses, weightedCatch, type GatheringBonuses } from '../lib/bonuses';
 import { fmt, pct } from '../lib/format';
@@ -18,6 +18,7 @@ import { Card, CopyText, InfoLine, ItemGlyph, MerchantPriceLegend, PageHeader, S
 import { GATHER_TASKS, SKILL_BY_ID, SKILLS } from '../data/seed';
 import { QUALITY_COLOR, QUALITY_LABEL, QUALITY_ORDER } from '../lib/items';
 import { isTradeUnreliable, usesMerchantFallback } from '../lib/prices';
+import { resolveSectBlessing, sectArtsHallXpPercent } from '../lib/sect';
 import { useSort } from '../lib/useSort';
 
 const KIND_LABEL: Record<string, string> = {
@@ -44,7 +45,35 @@ type WorkTrip = {
   at: number;
 };
 
+type ExtraBuffs = {
+  speed: number;
+  xp: number;
+  quality: number;
+  yieldPct: number;
+};
+
 const WORK_TRIPS_KEY = 'tianji-work-trips-v1';
+const EXTRA_BUFFS_KEY = 'tianji-gather-extra-buffs-v1';
+const SECT_LABELS: Record<string, string> = {
+  fengnian: '丰年（采集品质）',
+  qiaogong: '巧工（制作经验）',
+  zhanhuo: '斩获（猎妖掉落）',
+  juling: '聚灵（山门灵气）',
+};
+
+function loadExtraBuffs(): ExtraBuffs {
+  try {
+    const raw = JSON.parse(localStorage.getItem(EXTRA_BUFFS_KEY) || '{}') as Record<string, unknown>;
+    return {
+      speed: Number(raw.speed) || 0,
+      xp: Number(raw.xp) || 0,
+      quality: Number(raw.quality) || 0,
+      yieldPct: Number(raw.yieldPct) || 0,
+    };
+  } catch {
+    return { speed: 0, xp: 0, quality: 0, yieldPct: 0 };
+  }
+}
 
 function loadWorkTrips(): Record<string, WorkTrip> {
   try {
@@ -112,8 +141,9 @@ export function Gathering() {
   const profile = useStore((s) => s.profiles.find((p) => p.id === s.activeProfileId) ?? s.profiles[0]);
   const prices = useStore((s) => s.prices);
   const settings = useStore((s) => s.settings);
-  const items = useCatalog();
-  const itemMap = useMemo(() => Object.fromEntries(items.map((i) => [i.id, i])), [items]);
+  const sectBlessing = resolveSectBlessing(profile) ?? settings.sectBlessing ?? { type: 'none' as const, value: 0 };
+  const artsHallXp = sectArtsHallXpPercent(profile);
+  const itemMap = useCatalogMap();
 
   const [search, setSearch] = useState('');
   const [searchParams] = useSearchParams();
@@ -129,8 +159,15 @@ export function Gathering() {
   const [autoCalc, setAutoCalc] = useState(true);
   const [bagItems, setBagItems] = useState(39);
   const [workTrips, setWorkTrips] = useState<Record<string, WorkTrip>>(loadWorkTrips);
+  const [extraBuffs, setExtraBuffs] = useState<ExtraBuffs>(loadExtraBuffs);
   const activeTrip = useMemo(() => activeTripInfo(profile.activeTask), [profile.activeTask]);
   const tripFor = (workId: string) => workTrips[workId]?.seconds ?? 0;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(EXTRA_BUFFS_KEY, JSON.stringify(extraBuffs));
+    } catch { /* ignore */ }
+  }, [extraBuffs]);
 
   useEffect(() => {
     try {
@@ -160,8 +197,13 @@ export function Gathering() {
     return GATHER_TASKS.map((task) => {
       const level = profile.skills[task.skill] ?? 0;
       const bonuses = getGatheringBonuses(profile, task, itemMap, profile.bonuses);
+      const effectiveBonuses = {
+        ...bonuses,
+        xpPercent: bonuses.xpPercent + extraBuffs.xp,
+        qualityPercent: bonuses.qualityPercent + extraBuffs.quality + (sectBlessing.type === 'fengnian' ? sectBlessing.value : 0),
+      };
       const catchStats = weightedCatch(task, level);
-      const qualityWeights = adjustQualityWeights(catchStats?.qualityWeights ?? DEFAULT_QUALITY_WEIGHTS, bonuses.qualityPercent);
+      const qualityWeights = adjustQualityWeights(catchStats?.qualityWeights ?? DEFAULT_QUALITY_WEIGHTS, effectiveBonuses.qualityPercent);
       const econTask = {
         ...task,
         ...(catchStats ? { time: catchStats.durationMs / 1000, xp: catchStats.xp } : {}),
@@ -173,9 +215,10 @@ export function Gathering() {
           })),
         })),
       };
-      const speed = autoCalc ? bonuses.levelSpeed + bonuses.toolSpeed : speedBonus;
-      const xp = autoCalc ? bonuses.xpPercent / 100 : xpBonus;
-      const econ = taskEconomics(econTask, prices, settings.priceMode, settings.taxRate, itemMap, speed, yieldBonus, costPerHour, xp, settings.priceRules, tripFor(task.id), bagItems);
+      const speed = autoCalc ? bonuses.levelSpeed + bonuses.toolSpeed + extraBuffs.speed / 100 : speedBonus;
+      const xp = autoCalc ? effectiveBonuses.xpPercent / 100 : xpBonus;
+      const yieldPct = autoCalc ? yieldBonus + extraBuffs.yieldPct / 100 : yieldBonus;
+      const econ = taskEconomics(econTask, prices, settings.priceMode, settings.taxRate, itemMap, speed, yieldPct, costPerHour, xp, settings.priceRules, tripFor(task.id), bagItems);
       let priceWarning = false;
       let tradeWarning = false;
       econ.outputs.forEach((output) => {
@@ -187,9 +230,9 @@ export function Gathering() {
           if (isTradeUnreliable(price)) tradeWarning = true;
         });
       });
-      return { task, econ, level, bonuses, catchStats, locked: level < task.level, priceWarning, tradeWarning };
+      return { task, econ, level, bonuses: effectiveBonuses, catchStats, locked: level < task.level, priceWarning, tradeWarning };
     }).sort((a, b) => b.econ.profitPerHour - a.econ.profitPerHour);
-  }, [prices, settings, itemMap, profile, speedBonus, yieldBonus, costPerHour, xpBonus, autoCalc, workTrips, bagItems]);
+  }, [prices, settings, itemMap, profile, speedBonus, yieldBonus, costPerHour, xpBonus, autoCalc, workTrips, bagItems, extraBuffs]);
 
   const filtered = entries
     .filter((entry) => {
@@ -210,8 +253,9 @@ export function Gathering() {
   const selected = filtered.find((e) => e.task.id === selectedId) ?? filtered[0] ?? entries.find((e) => e.task.id === selectedId) ?? entries[0];
   const detail = useMemo(() => {
     if (!selected) return null;
-    const speed = autoCalc ? selected.bonuses.levelSpeed + selected.bonuses.toolSpeed : speedBonus;
+    const speed = autoCalc ? selected.bonuses.levelSpeed + selected.bonuses.toolSpeed + extraBuffs.speed / 100 : speedBonus;
     const xp = autoCalc ? selected.bonuses.xpPercent / 100 : xpBonus;
+    const yieldPct = autoCalc ? yieldBonus + extraBuffs.yieldPct / 100 : yieldBonus;
     const econTask = {
       ...selected.task,
       ...(selected.catchStats ? { time: selected.catchStats.durationMs / 1000, xp: selected.catchStats.xp } : {}),
@@ -225,9 +269,9 @@ export function Gathering() {
     };
     return {
       ...selected,
-      econ: taskEconomics(econTask, prices, settings.priceMode, settings.taxRate, itemMap, speed, yieldBonus, costPerHour, xp, settings.priceRules, tripFor(selected.task.id), bagItems),
+      econ: taskEconomics(econTask, prices, settings.priceMode, settings.taxRate, itemMap, speed, yieldPct, costPerHour, xp, settings.priceRules, tripFor(selected.task.id), bagItems),
     };
-  }, [selected, prices, settings, itemMap, speedBonus, yieldBonus, costPerHour, xpBonus, autoCalc, workTrips, bagItems]);
+  }, [selected, prices, settings, itemMap, speedBonus, yieldBonus, costPerHour, xpBonus, autoCalc, workTrips, bagItems, extraBuffs]);
 
   const gameBonuses = profile.bonuses;
 
@@ -239,7 +283,7 @@ export function Gathering() {
   };
 
   const effectiveSpeed = autoCalc && detail
-    ? detail.bonuses.levelSpeed + detail.bonuses.toolSpeed
+    ? detail.bonuses.levelSpeed + detail.bonuses.toolSpeed + extraBuffs.speed / 100
     : speedBonus;
   const effectiveXp = autoCalc && detail ? detail.bonuses.xpPercent / 100 : xpBonus;
   const perBag = detail?.econ.itemsPerTrip || 1;
@@ -278,6 +322,7 @@ export function Gathering() {
         eyebrow="GATHERING"
         title="采集 · 种植 · 饲养"
         desc="按单次耗时（含仓库往返）、期望产出与当前价格估算每小时收益；等级、装备和当前增益会自动计算，也可切到手动调整。"
+        actions={<Link to="/loadout" className="btn btn-sm"><ArrowUpRight size={12} /> 配装模拟</Link>}
       />
 
       <div className="grid-3">
@@ -466,7 +511,8 @@ export function Gathering() {
                       工具 <b className="text-jade">+{(detail.bonuses.toolSpeed * 100).toFixed(1)}%</b>
                       <span className="text-muted/60">（{detail.bonuses.toolName ?? sourceLabel(detail.bonuses.toolSource)}）</span> ·
                       经验 <b className="text-jade">+{detail.bonuses.xpPercent.toFixed(1)}%</b>
-                      <span className="text-muted/60">（{detail.bonuses.xpSource === 'buffs' ? '增益' : detail.bonuses.xpSource === 'panel' ? '面板' : '无'}）</span> ·
+                      <span className="text-muted/60">（{detail.bonuses.xpSource === 'buffs' ? '增益' : detail.bonuses.xpSource === 'panel' ? '面板' : '无'}）</span>
+                      {artsHallXp > 0 ? <span className="text-muted/60"> · 百艺堂 +{artsHallXp}%</span> : null} ·
                       品质 <b className="text-jade">+{detail.bonuses.qualityPercent.toFixed(1)}%</b>
                     </>
                   ) : gameBonuses ? (
@@ -487,6 +533,44 @@ export function Gathering() {
                   </button>
                 </div>
               </div>
+
+              <details className="mt-2 rounded-lg border border-line/60 bg-panel2/40 px-2.5 py-2 text-[10px]">
+                <summary className="cursor-pointer text-muted">
+                  额外加成（宗门祈福 / 未自动读取的 buff）
+                  {extraBuffs.speed || extraBuffs.xp || extraBuffs.quality || extraBuffs.yieldPct ? (
+                    <span className="ml-1 text-jade">
+                      +{extraBuffs.speed}% 速度 · +{extraBuffs.xp}% 经验 · +{extraBuffs.quality}% 品质 · +{extraBuffs.yieldPct}% 产量
+                    </span>
+                  ) : null}
+                </summary>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <label>
+                    <span className="field-label">速度 + %</span>
+                    <input className="input h-8 text-right text-[11px]" type="number" step="0.1" value={extraBuffs.speed} onChange={(event) => setExtraBuffs((prev) => ({ ...prev, speed: Number(event.target.value) || 0 }))} />
+                  </label>
+                  <label>
+                    <span className="field-label">经验 + %</span>
+                    <input className="input h-8 text-right text-[11px]" type="number" step="0.1" value={extraBuffs.xp} onChange={(event) => setExtraBuffs((prev) => ({ ...prev, xp: Number(event.target.value) || 0 }))} />
+                  </label>
+                  <label>
+                    <span className="field-label">品质 + %</span>
+                    <input className="input h-8 text-right text-[11px]" type="number" step="0.1" value={extraBuffs.quality} onChange={(event) => setExtraBuffs((prev) => ({ ...prev, quality: Number(event.target.value) || 0 }))} />
+                  </label>
+                  <label>
+                    <span className="field-label">产量 + %</span>
+                    <input className="input h-8 text-right text-[11px]" type="number" step="0.1" value={extraBuffs.yieldPct} onChange={(event) => setExtraBuffs((prev) => ({ ...prev, yieldPct: Number(event.target.value) || 0 }))} />
+                  </label>
+                </div>
+                <p className="mt-1 text-[9px] leading-4 text-muted/70">
+                  自动计算时生效。装备强化已经计入工具速度；宗门祈福在「数据 → 计算设置」里选，其他面板外 buff 填在这里。
+                </p>
+                {sectBlessing.type !== 'none' ? (
+                  <p className="mt-1 text-[9px] leading-4 text-jade/80">
+                    宗门祈福当前：{SECT_LABELS[sectBlessing.type] ?? sectBlessing.type} +{sectBlessing.value}
+                    {sectBlessing.type === 'fengnian' ? '（已计入品质）' : '（不作用于采集速度/经验）'}
+                  </p>
+                ) : null}
+              </details>
 
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <label>

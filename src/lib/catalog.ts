@@ -11,12 +11,24 @@ export function buildItemMap(items: Item[]): Record<string, Item> {
   const map = Object.fromEntries(items.map((item) => [item.id, item])) as Record<string, Item>;
   RECIPES.forEach((recipe) => {
     [...recipe.inputs, ...recipe.outputs].forEach(({ itemId }) => {
-      if (map[itemId]) return;
       const match = /_q_(uncommon|rare|epic|legendary)$/.exec(itemId);
       if (!match) return;
       const quality = match[1] as Quality;
       const base = map[itemId.slice(0, -match[0].length)];
       if (!base) return;
+      const existing = map[itemId];
+      if (existing) {
+        // 行情导入的 customItems 只有价格/品质，没有 tool/gear 等游戏数据；用基底补齐。
+        map[itemId] = {
+          ...base,
+          ...existing,
+          id: itemId,
+          name: existing.name || qualityItemName(base.name, quality),
+          quality: existing.quality || quality,
+          tool: existing.tool ?? base.tool,
+        };
+        return;
+      }
       map[itemId] = {
         ...base,
         id: itemId,

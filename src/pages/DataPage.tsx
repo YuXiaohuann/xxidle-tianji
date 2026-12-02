@@ -17,10 +17,27 @@ import { Card, EmptyState, PageHeader, Segmented, SortHeader, Tag } from '../com
 import { CATEGORY_META, CATEGORY_ORDER, REALMS, SKILLS, realmName } from '../data/seed';
 import { QUALITY_LABEL } from '../lib/items';
 import { xpForLevel } from '../lib/skills';
+import { resolveSectBlessing } from '../lib/sect';
 import { useSort } from '../lib/useSort';
-import type { Category } from '../types';
+import type { Category, SectBlessingType } from '../types';
 
 type PriceSort = 'name' | 'category' | 'buy' | 'sell' | 'custom' | 'source';
+
+const SECT_BLESSINGS: Array<{ type: SectBlessingType; label: string; hint: string; unit: string }> = [
+  { type: 'none', label: '未点亮 / 不计算', hint: '祈福坛当前没有生效的祝福', unit: '' },
+  { type: 'fengnian', label: '丰年', hint: '采集高品质几率', unit: '%' },
+  { type: 'qiaogong', label: '巧工', hint: '制作经验，不受上限', unit: '%' },
+  { type: 'zhanhuo', label: '斩获', hint: '猎妖额外掉落几率', unit: '%' },
+  { type: 'juling', label: '聚灵', hint: '山门灵气', unit: '点' },
+];
+
+const SECT_DEFAULTS: Record<SectBlessingType, number> = {
+  none: 0,
+  fengnian: 10,
+  qiaogong: 3,
+  zhanhuo: 10,
+  juling: 0.05,
+};
 
 export function DataPage() {
   const profiles = useStore((s) => s.profiles);
@@ -33,8 +50,10 @@ export function DataPage() {
   const prices = useStore((s) => s.prices);
   const setPrice = useStore((s) => s.setPrice);
   const settings = useStore((s) => s.settings);
+  const sectBlessing = settings.sectBlessing ?? { type: 'none' as SectBlessingType, value: 0 };
   const setTaxRate = useStore((s) => s.setTaxRate);
   const setFee = useStore((s) => s.setFee);
+  const setSectBlessing = useStore((s) => s.setSectBlessing);
   const setTheme = useStore((s) => s.setTheme);
   const resetAll = useStore((s) => s.resetAll);
   const clearSnapshots = useStore((s) => s.clearSnapshots);
@@ -54,6 +73,7 @@ export function DataPage() {
   const { sortKey, sortDir, direction, toggleSort } = useSort<PriceSort>('name', 'asc', ['name', 'category', 'source']);
   useEffect(() => { setPage(0); }, [search, category, sortKey, sortDir]);
   const activeProfile = profiles.find((p) => p.id === activeProfileId) ?? profiles[0];
+  const autoSectBlessing = activeProfile ? resolveSectBlessing(activeProfile) : undefined;
   const itemMap = useMemo(() => Object.fromEntries(items.map((item) => [item.id, item])), [items]);
   const totalSkillXp = Object.values(activeProfile?.skillXp ?? {}).reduce((sum, value) => sum + (Number(value) || 0), 0);
 
@@ -394,6 +414,52 @@ export function DataPage() {
                 <span className="field-label">固定费用 · 灵石 / 次</span>
                 <input className="input" type="number" min={0} value={settings.fee} onChange={(e) => setFee(Number(e.target.value))} />
               </label>
+              <div className="border-t border-line/60 pt-3">
+                {autoSectBlessing ? (
+                  <div className="mb-2 rounded-lg border border-jade/25 bg-jade/[0.05] px-2.5 py-2 text-[10px] text-jade">
+                    自动读取：{SECT_BLESSINGS.find((item) => item.type === autoSectBlessing.type)?.label ?? autoSectBlessing.type} +{autoSectBlessing.value}
+                    {SECT_BLESSINGS.find((item) => item.type === autoSectBlessing.type)?.unit}
+                    <span className="ml-1 text-muted/70">同步时从游戏宗门状态自动读取，优先于下面的手动值</span>
+                  </div>
+                ) : null}
+                <label className="block">
+                  <span className="field-label">{autoSectBlessing ? '宗门祈福（手动兜底）' : '宗门祈福'}</span>
+                  <select
+                    className="select"
+                    value={sectBlessing.type}
+                    onChange={(e) => {
+                      const type = e.target.value as SectBlessingType;
+                      setSectBlessing({ type, value: SECT_DEFAULTS[type] });
+                    }}
+                  >
+                    {SECT_BLESSINGS.map((item) => <option key={item.type} value={item.type}>{item.label}</option>)}
+                  </select>
+                </label>
+                {sectBlessing.type !== 'none' ? (
+                  <label className="mt-2 block">
+                    <span className="field-label">
+                      加成 {SECT_BLESSINGS.find((item) => item.type === sectBlessing.type)?.unit}
+                    </span>
+                    <input
+                      className="input"
+                      type="number"
+                      min={0}
+                      step={sectBlessing.type === 'juling' ? 0.01 : 0.1}
+                      value={sectBlessing.value}
+                      onChange={(e) => setSectBlessing({ ...sectBlessing, value: Math.max(0, Number(e.target.value) || 0) })}
+                    />
+                  </label>
+                ) : null}
+                <p className="mt-1.5 text-[9px] leading-4 text-muted/70">
+                  {autoSectBlessing
+                    ? '已自动读取当前生效祝福；下方手动值只在没有自动数据时生效。'
+                    : sectBlessing.type === 'none'
+                      ? '按游戏「宗门 → 祈福」面板选择当前点亮的祝福；未点亮不计算。'
+                      : sectBlessing.type === 'juling'
+                        ? `聚灵 +${sectBlessing.value} 点山门灵气；当前仅记录，不参与采集/制作收益估算。`
+                        : `${SECT_BLESSINGS.find((item) => item.type === sectBlessing.type)?.hint} +${sectBlessing.value}${SECT_BLESSINGS.find((item) => item.type === sectBlessing.type)?.unit}。祈福坛 1 级默认：丰年 10%、巧工 3%、斩获 10%、聚灵 0.05，按面板实际值填。`}
+                </p>
+              </div>
             </div>
           </Card>
 

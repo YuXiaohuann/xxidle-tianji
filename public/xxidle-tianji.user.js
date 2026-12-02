@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.7.1
+// @version      0.7.3
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -27,7 +27,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.7.1';
+  const SCRIPT_VERSION = '0.7.3';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const gmGet = typeof GM_getValue === 'function' ? GM_getValue : null;
@@ -145,6 +145,7 @@
     types: Object.create(null),
     lastMessageAt: 0,
     sockets: 0,
+    sect: null,
   };
 
   // ── WebSocket capture ───────────────────────────────────────
@@ -169,6 +170,7 @@
       state.save = mergeSave(state.save || {}, data.set);
     }
     if (data.t === 'game' || data.t === 'game_patch') noteTaskFrame();
+    if (data.t === 'sect_state' && data.state) state.sect = data.state;
     if (data.t === 'market_summary') {
       ingestMarketRows(data.rows, data.full === true);
     }
@@ -201,7 +203,7 @@
       scanMarket(data);
     }
     schedulePanelUpdate();
-    if (['welcome', 'game', 'game_patch', 'market_summary', 'market_depth', 'market_result', 'monsters', 'drop_events', 'defeat', 'lost', 'boss_grounds'].includes(data.t)) {
+    if (['welcome', 'game', 'game_patch', 'sect_state', 'market_summary', 'market_depth', 'market_result', 'monsters', 'drop_events', 'defeat', 'lost', 'boss_grounds'].includes(data.t)) {
       scheduleSnapshotSave();
     }
   }
@@ -534,6 +536,41 @@
     return null;
   }
 
+  function readSectBlessing() {
+    const root = document.querySelector('.sect-window');
+    if (!root) return null;
+    const cards = Array.from(root.querySelectorAll('article.quest-order'));
+    for (const card of cards) {
+      const text = (card.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!text || !text.includes('生效至') || text.includes('未点亮')) continue;
+      const match = /(制作经验|采集高品质|猎妖额外掉落|山门灵气)\s*\+?\s*([\d.]+)/.exec(text);
+      if (!match) continue;
+      const type = match[1] === '制作经验'
+        ? 'qiaogong'
+        : match[1] === '采集高品质'
+          ? 'fengnian'
+          : match[1] === '猎妖额外掉落'
+            ? 'zhanhuo'
+            : 'juling';
+      return { type, value: Number(match[2]) || 0, at: Date.now() };
+    }
+    return null;
+  }
+
+  function readRealmLabel() {
+    const pattern = /^(?:炼气|筑基|金丹|元婴|化神|炼虚|合体|大乘|渡劫|飞升)(?:初期|中期|后期|圆满)?\s*[·・]?\s*[一二三四五六七八九十]+层/;
+    const seal = document.querySelector('.realm-seal');
+    const sealText = seal && seal.textContent ? seal.textContent.replace(/\s+/g, ' ').trim() : '';
+    const sealMatch = pattern.exec(sealText);
+    if (sealMatch) return sealMatch[0];
+    const found = Array.from(document.querySelectorAll('span, div')).find((element) => {
+      const value = (element.textContent || '').replace(/\s+/g, ' ').trim();
+      return value.length <= 24 && pattern.test(value);
+    });
+    const foundMatch = found ? pattern.exec((found.textContent || '').replace(/\s+/g, ' ').trim()) : null;
+    return foundMatch ? foundMatch[0] : '';
+  }
+
   // ── Build snapshot ──────────────────────────────────────────
   function buildPayload(importId) {
     const save = state.save || {};
@@ -586,6 +623,7 @@
               realmId: save.realm?.id || 'ningqi',
               stage: save.realm?.stage || 1,
               cultivation: save.realm?.cultivation || 0,
+              realmName: readRealmLabel() || undefined,
               skills,
               skillXp,
               skillMode: 'xp',
@@ -609,6 +647,8 @@
               fortuneIncense: save.fortuneIncense || null,
               worldAltar: welcome.worldAltar || welcome.world?.worldAltar || null,
               bestiary: save.bestiary || null,
+              sect: state.sect || null,
+              sectBlessing: readSectBlessing() || undefined,
               vitals: { health: save.vitals?.health || 0, mana: save.vitals?.mana || 0 },
               quests,
               source: 'userscript',
