@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.7.0
+// @version      0.7.1
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -27,7 +27,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.7.0';
+  const SCRIPT_VERSION = '0.7.1';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const gmGet = typeof GM_getValue === 'function' ? GM_getValue : null;
