@@ -5,6 +5,7 @@
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
+// @match        https://cdn.xxidle.com/*
 // @match        https://xxidle-tianji.pages.dev/*
 // @match        http://127.0.0.1/*
 // @match        http://localhost/*
