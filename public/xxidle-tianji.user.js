@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.7.3
+// @version      0.8.5
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -17,6 +17,7 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_addValueChangeListener
+// @grant        GM_notification
 // @noframes
 // ==/UserScript==
 
@@ -27,7 +28,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.7.3';
+  const SCRIPT_VERSION = '0.8.5';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const gmGet = typeof GM_getValue === 'function' ? GM_getValue : null;
@@ -171,6 +172,10 @@
     }
     if (data.t === 'game' || data.t === 'game_patch') noteTaskFrame();
     if (data.t === 'sect_state' && data.state) state.sect = data.state;
+    if (data.t === 'notice') {
+      if (data.text) updateGuardFromText(data.text);
+      if (data.celebration) scheduleCelebrationCheck();
+    }
     if (data.t === 'market_summary') {
       ingestMarketRows(data.rows, data.full === true);
     }
@@ -1700,6 +1705,516 @@
     }
   }
 
+  // ── Notification settings ───────────────────────────────────
+  const NOTIFY_SETTINGS_KEY = 'tianji-notify-settings-v1';
+  const FARM_SEEN_KEY = 'tianji-farm-seen-v1';
+  const CELEBRATION_SEEN_KEY = 'tianji-celebration-seen-v1';
+  const CELEBRATION_TIERS = { 1: '同喜喜帖', 2: '九州礼花', 3: '万仙天灯' };
+  const GUARD_REMAINING_KEY = 'tianji-guard-remaining-v1';
+  const GUARD_DAILY_LIMIT = 3;
+  const NOTIFY_DEFAULTS = { idle: true, idleSeconds: 60, farm: true, farmThreshold: 1, celebration: true, tribulation: true };
+  let notifySettings = notifyReadSettings();
+  let notifyStyleReady = false;
+  let idleSince = 0;
+  let idleNotified = false;
+  let farmSeen = loadFarmSeen();
+  let celebrationBusy = false;
+  let celebrationTimer = 0;
+  let guardDay = '';
+  let guardRemaining = loadGuardRemaining();
+  const chatSeen = new Set();
+  let chatInitialized = false;
+
+  function gameDayKey() {
+    const serverTime = state.welcome && Number(state.welcome.serverTime)
+      ? Number(state.welcome.serverTime)
+      : Date.now();
+    const day = new Date(serverTime - 5 * 3600 * 1000);
+    return `${day.getUTCFullYear()}-${day.getUTCMonth() + 1}-${day.getUTCDate()}`;
+  }
+
+  function loadGuardRemaining() {
+    guardDay = gameDayKey();
+    try {
+      const raw = JSON.parse(localStorage.getItem(GUARD_REMAINING_KEY) || '{}');
+      if (raw.day !== guardDay) return GUARD_DAILY_LIMIT;
+      const value = Number(raw.remaining);
+      return Number.isFinite(value) ? Math.max(0, Math.min(GUARD_DAILY_LIMIT, value)) : GUARD_DAILY_LIMIT;
+    } catch (e) {
+      return GUARD_DAILY_LIMIT;
+    }
+  }
+
+  function saveGuardRemaining() {
+    try {
+      localStorage.setItem(GUARD_REMAINING_KEY, JSON.stringify({ day: guardDay, remaining: guardRemaining }));
+    } catch (e) { /* ignore */ }
+  }
+
+  function ensureGuardDay() {
+    const day = gameDayKey();
+    if (day === guardDay) return;
+    guardDay = day;
+    guardRemaining = GUARD_DAILY_LIMIT;
+    saveGuardRemaining();
+    updateNotifyTribulationPanel();
+  }
+
+  function updateGuardRemaining(value) {
+    const next = Math.max(0, Math.min(GUARD_DAILY_LIMIT, Math.floor(Number(value) || 0)));
+    if (next === guardRemaining) return;
+    guardRemaining = next;
+    saveGuardRemaining();
+    updateNotifyTribulationPanel();
+  }
+
+  function updateGuardFromText(text) {
+    const match = String(text || '').match(/今日剩\s*(\d+)\s*次/);
+    if (match) updateGuardRemaining(Number(match[1]));
+  }
+
+  function loadFarmSeen() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(FARM_SEEN_KEY) || '[]');
+      return Array.isArray(raw) ? raw.filter((key) => typeof key === 'string') : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveFarmSeen() {
+    try {
+      localStorage.setItem(FARM_SEEN_KEY, JSON.stringify(farmSeen));
+    } catch (e) { /* ignore */ }
+  }
+
+  function loadCelebrationSeen() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(CELEBRATION_SEEN_KEY) || '[]');
+      return Array.isArray(raw) ? raw.filter((key) => typeof key === 'string') : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveCelebrationSeen(seen) {
+    try {
+      localStorage.setItem(CELEBRATION_SEEN_KEY, JSON.stringify(seen));
+    } catch (e) { /* ignore */ }
+  }
+
+  function notifyReadSettings() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(NOTIFY_SETTINGS_KEY) || '{}');
+      return {
+        idle: raw.idle !== false,
+        idleSeconds: Math.max(5, Math.min(600, Math.floor(Number(raw.idleSeconds) || 60))),
+        farm: raw.farm !== false,
+        farmThreshold: Math.max(1, Math.min(99, Math.floor(Number(raw.farmThreshold) || 1))),
+        celebration: raw.celebration !== false,
+        tribulation: raw.tribulation !== false,
+      };
+    } catch (e) {
+      return { ...NOTIFY_DEFAULTS };
+    }
+  }
+
+  function notifySaveSettings() {
+    try {
+      localStorage.setItem(NOTIFY_SETTINGS_KEY, JSON.stringify(notifySettings));
+    } catch (e) { /* ignore */ }
+  }
+
+  function notifyHasGm() {
+    return typeof GM_notification === 'function';
+  }
+
+  function notifyPermission() {
+    if ('Notification' in page) {
+      try {
+        return page.Notification.permission;
+      } catch (e) {
+        return 'unsupported';
+      }
+    }
+    if (notifyHasGm()) return 'gm';
+    return 'unsupported';
+  }
+
+  function notifySend(title, body, tag) {
+    if ('Notification' in page) {
+      if (page.Notification.permission !== 'granted') return false;
+      try {
+        const notification = new page.Notification(title, {
+          body,
+          tag: tag ? `tianji-${tag}` : undefined,
+          silent: true,
+          icon: `${SITE_DEFAULT}icon-192.png`,
+        });
+        notification.onclick = () => {
+          try { page.focus(); } catch (e) { /* ignore */ }
+          try { notification.close(); } catch (e) { /* ignore */ }
+        };
+        setTimeout(() => {
+          try { notification.close(); } catch (e) { /* ignore */ }
+        }, 8000);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+    if (notifyHasGm()) {
+      try {
+        GM_notification({
+          title,
+          text: body,
+          image: `${SITE_DEFAULT}icon-192.png`,
+          timeout: 8000,
+          silent: true,
+        });
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  async function notifyTest(statusEl) {
+    if ('Notification' in page) {
+      let permission = page.Notification.permission;
+      if (permission !== 'granted') {
+        try {
+          permission = await page.Notification.requestPermission();
+        } catch (e) {
+          permission = 'denied';
+        }
+      }
+      if (statusEl) statusEl.textContent = `浏览器通知：${permission === 'granted' ? '已允许' : permission === 'denied' ? '已拒绝' : '未授权'}`;
+      if (permission === 'granted') {
+        notifySend('天机阁 · 测试通知', '通知功能正常，静候、灵田成熟、喜帖和道友渡劫会按设置提醒。', 'test');
+      }
+      return;
+    }
+    if (notifyHasGm()) {
+      const sent = notifySend('天机阁 · 测试通知', '通知功能正常，静候、灵田成熟、喜帖和道友渡劫会按设置提醒。', 'test');
+      if (statusEl) statusEl.textContent = sent ? '已通过脚本管理器发送' : '通知发送失败';
+      return;
+    }
+    if (statusEl) statusEl.textContent = '当前浏览器不支持通知';
+  }
+
+  function notifyEnsureStyle() {
+    if (notifyStyleReady) return;
+    const style = document.createElement('style');
+    style.id = 'tianji-notify-style';
+    style.textContent = [
+      '.settings-window .tianji-notify-panel{display:none}',
+      '.settings-window.tianji-notify-active .settings-content:not(.tianji-notify-panel){display:none}',
+      '.settings-window.tianji-notify-active .tianji-notify-panel{display:block}',
+      '.tianji-notify-title{margin:0 0 4px;font-size:15px}',
+      '.tianji-notify-desc{margin:0 0 14px;font-size:12px;line-height:1.7;color:var(--muted,#a89880)}',
+      '.tianji-notify-list{display:grid;gap:10px;margin-bottom:16px}',
+      '.tianji-notify-list label{display:flex;align-items:flex-start;gap:9px;cursor:pointer;font-size:13px}',
+      '.tianji-notify-list label span{display:flex;flex-direction:column;gap:2px}',
+      '.tianji-notify-list label small{font-size:11px;line-height:1.5;color:var(--muted,#a89880)}',
+      '.tianji-notify-list input{width:15px;height:15px;margin-top:2px;accent-color:var(--jade,#5eead4)}',
+      '.tianji-notify-threshold{display:flex;align-items:center;gap:6px;margin:-4px 0 0 24px;font-size:12px;color:var(--muted,#a89880)}',
+      '.tianji-notify-threshold input{width:58px;height:28px;padding:0 6px;text-align:right;border:1px solid var(--line,#3a352a);border-radius:5px;background:var(--panel2,#1b1811);color:var(--ink,#eedfbf)}',
+      '.tianji-notify-guard{margin:-4px 0 4px;font-size:12px;color:var(--muted,#a89880)}',
+      '.tianji-notify-guard input{width:44px;height:26px;margin:0 4px;padding:0 4px;text-align:center;border:1px solid var(--line,#3a352a);border-radius:5px;background:var(--panel2,#1b1811);color:var(--ink,#eedfbf)}',
+      '.tianji-notify-guard-note{margin:0 0 10px;font-size:11px;line-height:1.5;color:var(--muted,#a89880)}',
+      '.tianji-notify-tribulation-list{display:grid;gap:4px;margin-bottom:12px;font-size:12px}',
+      '.tianji-notify-tribulation-item{line-height:1.6;color:var(--ink,#eedfbf)}',
+      '.tianji-notify-tribulation-item b{color:var(--jade,#5eead4);font-weight:500}',
+      '.tianji-notify-tribulation-empty{font-size:12px;color:var(--muted,#a89880)}',
+      '.tianji-notify-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}',
+      '.tianji-notify-actions [data-notify-status]{font-size:11px;color:var(--muted,#a89880)}',
+      '.settings-tabs #tianji-notify-tab.on{color:var(--gold,#d6b06b);background:rgba(214,176,107,.12)}',
+      '.settings-window.tianji-notify-ready .settings-tabs{gap:2px}',
+      '.settings-window.tianji-notify-ready .settings-tabs button{padding-left:8px;padding-right:8px}',
+      '.settings-window.tianji-notify-ready .window-close{flex:0 0 auto}',
+    ].join('\n');
+    (document.head || document.documentElement).appendChild(style);
+    notifyStyleReady = true;
+  }
+
+  function notifyBindPanel(panel) {
+    if (!panel || panel.dataset.tianjiBound === '1') return;
+    panel.dataset.tianjiBound = '1';
+    const status = panel.querySelector('[data-notify-status]');
+    const refresh = () => {
+      if (!status) return;
+      const permission = notifyPermission();
+      status.textContent = permission === 'gm'
+        ? '通知方式：脚本管理器（浏览器不支持网页通知）'
+        : permission === 'unsupported'
+          ? '当前浏览器不支持通知'
+          : `浏览器通知：${permission === 'granted' ? '已允许' : permission === 'denied' ? '已拒绝' : '未授权'}`;
+    };
+    refresh();
+    panel.querySelectorAll('[data-notify]').forEach((input) => {
+      const key = input.getAttribute('data-notify');
+      input.checked = !!notifySettings[key];
+      input.addEventListener('change', () => {
+        notifySettings = { ...notifySettings, [key]: !!input.checked };
+        notifySaveSettings();
+      });
+    });
+    const testButton = panel.querySelector('[data-notify-test]');
+    if (testButton) testButton.addEventListener('click', () => void notifyTest(status));
+    const thresholdInput = panel.querySelector('[data-notify-threshold]');
+    if (thresholdInput) {
+      thresholdInput.value = String(notifySettings.farmThreshold);
+      thresholdInput.addEventListener('change', () => {
+        const value = Math.max(1, Math.min(99, Math.floor(Number(thresholdInput.value) || 1)));
+        thresholdInput.value = String(value);
+        notifySettings = { ...notifySettings, farmThreshold: value };
+        notifySaveSettings();
+      });
+    }
+    const idleInput = panel.querySelector('[data-idle-threshold]');
+    if (idleInput) {
+      idleInput.value = String(notifySettings.idleSeconds);
+      idleInput.addEventListener('change', () => {
+        const value = Math.max(5, Math.min(600, Math.floor(Number(idleInput.value) || 60)));
+        idleInput.value = String(value);
+        notifySettings = { ...notifySettings, idleSeconds: value };
+        notifySaveSettings();
+      });
+    }
+    updateNotifyTribulationPanel();
+    const guardInput = panel.querySelector('[data-guard-input]');
+    if (guardInput) {
+      guardInput.addEventListener('change', () => {
+        const value = Math.max(0, Math.min(GUARD_DAILY_LIMIT, Math.floor(Number(guardInput.value) || 0)));
+        guardInput.value = String(value);
+        guardRemaining = value;
+        saveGuardRemaining();
+        updateNotifyTribulationPanel();
+      });
+    }
+    const permissionButton = panel.querySelector('[data-notify-permission]');
+    if (permissionButton) {
+      if (!('Notification' in page)) {
+        permissionButton.style.display = 'none';
+      } else {
+        permissionButton.addEventListener('click', async () => {
+          if (!('Notification' in page)) {
+            if (status) status.textContent = '当前浏览器不支持通知';
+            return;
+          }
+          const permission = await page.Notification.requestPermission();
+          if (status) status.textContent = `浏览器通知：${permission === 'granted' ? '已允许' : permission === 'denied' ? '已拒绝' : '未授权'}`;
+        });
+      }
+    }
+  }
+
+  function notifyActivate(win, tab, tabs) {
+    if (!win || !tab || !tabs) return;
+    win.classList.add('tianji-notify-active');
+    tabs.querySelectorAll('button').forEach((button) => {
+      const on = button === tab;
+      button.classList.toggle('on', on);
+      button.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    const rect = tab.getBoundingClientRect();
+    const bar = tabs.getBoundingClientRect();
+    tabs.style.setProperty('--ink-x', `${rect.left - bar.left}px`);
+    tabs.style.setProperty('--ink-w', `${rect.width}px`);
+  }
+
+  function notifyEnsureTab() {
+    const win = document.querySelector('.settings-window');
+    if (!win) return;
+    const tabs = win.querySelector('.settings-tabs');
+    const content = win.querySelector('.settings-content:not(.tianji-notify-panel)');
+    if (!tabs || !content) return;
+    notifyEnsureStyle();
+    win.classList.add('tianji-notify-ready');
+    let tab = win.querySelector('#tianji-notify-tab');
+    let panel = win.querySelector('#tianji-notify-panel');
+    if (!tab) {
+      tab = document.createElement('button');
+      tab.id = 'tianji-notify-tab';
+      tab.type = 'button';
+      tab.setAttribute('role', 'tab');
+      tab.textContent = '通知';
+      tabs.appendChild(tab);
+    }
+    if (!panel) {
+      panel = document.createElement('section');
+      panel.id = 'tianji-notify-panel';
+      panel.className = 'settings-content tianji-notify-panel';
+      panel.innerHTML = [
+        '<h3 class="tianji-notify-title">通知设置</h3>',
+        '<p class="tianji-notify-desc">通知由浏览器以 Windows 系统通知显示（和普通网页通知同一种样式）；游戏页面保持打开时，切到后台也能收到提醒。设置只保存在本机。</p>',
+        '<div class="tianji-notify-list">',
+        '  <label><input type="checkbox" data-notify="idle"><span><b>角色静候</b><small>没有安排工作时提醒</small></span></label>',
+        '  <label class="tianji-notify-threshold">静候 <input type="number" min="5" max="600" step="5" data-idle-threshold> 秒后提醒</label>',
+        '  <label><input type="checkbox" data-notify="farm"><span><b>灵田成熟</b><small>成熟灵田达到设定块数时提醒</small></span></label>',
+        '  <label class="tianji-notify-threshold">成熟 <input type="number" min="1" max="99" step="1" data-notify-threshold> 块时提醒</label>',
+        '  <label><input type="checkbox" data-notify="celebration"><span><b>喜帖 / 礼花</b><small>道友发放新喜帖、礼花或天灯时提醒</small></span></label>',
+        '  <label><input type="checkbox" data-notify="tribulation"><span><b>道友渡劫</b><small>聊天含坐标和「渡劫」，且今日护法次数未用完时提醒</small></span></label>',
+        '</div>',
+        '<div class="tianji-notify-guard">今日护法剩余：<input type="number" min="0" max="3" step="1" data-guard-input> 次</div>',
+        '<div class="tianji-notify-guard-note">游戏只在护法结算时给出剩余次数；初始值可能不准，可手动修正，之后结算会自动同步。</div>',
+        '<div class="tianji-notify-tribulation-list" data-tribulation-list></div>',
+        '<div class="tianji-notify-actions">',
+        '  <button type="button" class="btn" data-notify-test>发送测试通知</button>',
+        '  <button type="button" class="btn" data-notify-permission>允许通知</button>',
+        '  <span data-notify-status></span>',
+        '</div>',
+      ].join('');
+      content.after(panel);
+      notifyBindPanel(panel);
+    }
+    if (win.classList.contains('tianji-notify-active') && !tab.classList.contains('on')) {
+      notifyActivate(win, tab, tabs);
+    }
+  }
+
+  function notifyCheckEvents() {
+    const now = Date.now();
+    const save = state.save;
+    if (!save) return;
+    const task = save.task;
+    if (task && task.workId) {
+      idleSince = 0;
+      idleNotified = false;
+    } else {
+      if (!idleSince) idleSince = now;
+      if (!idleNotified && now - idleSince >= notifySettings.idleSeconds * 1000 && notifySettings.idle) {
+        idleNotified = true;
+        notifySend('天机阁 · 角色静候', `角色已经静候超过 ${notifySettings.idleSeconds} 秒，记得安排工作。`, 'idle');
+      }
+    }
+    if (notifySettings.farm && save.abode && Array.isArray(save.abode.plots)) {
+      const active = [];
+      save.abode.plots.forEach((plot, index) => {
+        if (!plot || !plot.crop || !(Number(plot.readyAt) > 0)) return;
+        active.push({
+          key: `${index}:${plot.crop}:${plot.plantedAt}`,
+          readyAt: Number(plot.readyAt),
+        });
+      });
+      const allKeys = new Set(active.map((plot) => plot.key));
+      farmSeen = farmSeen.filter((key) => allKeys.has(key));
+      const mature = active.filter((plot) => now >= plot.readyAt);
+      const fresh = mature.filter((plot) => !farmSeen.includes(plot.key));
+      if (mature.length >= notifySettings.farmThreshold && fresh.length > 0) {
+        const sent = notifySend('天机阁 · 灵田成熟', `${mature.length} 块灵田可以收获`, 'farm');
+        if (sent) {
+          farmSeen = [...new Set([...farmSeen, ...mature.map((plot) => plot.key)])];
+          saveFarmSeen();
+        }
+      }
+    }
+  }
+
+  function scheduleCelebrationCheck() {
+    if (celebrationTimer) return;
+    celebrationTimer = setTimeout(() => {
+      celebrationTimer = 0;
+      void checkCelebrations();
+    }, 800);
+  }
+
+  async function checkCelebrations() {
+    if (!notifySettings.celebration || celebrationBusy) return;
+    celebrationBusy = true;
+    try {
+      const token = (page.localStorage && page.localStorage.getItem('xiuxian.token'))
+        || localStorage.getItem('xiuxian.token')
+        || '';
+      if (!token) return;
+      const response = await fetch('/api/jade/celebrations', {
+        headers: { authorization: `Bearer ${token}` },
+        credentials: 'include',
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      const active = Array.isArray(data.active) ? data.active : [];
+      const selfId = state.welcome && state.welcome.selfId != null ? String(state.welcome.selfId) : '';
+      const claimable = active.filter((item) => item && !item.claimed && String(item.senderId) !== selfId);
+      const seen = loadCelebrationSeen();
+      const fresh = claimable.filter((item) => !seen.includes(String(item.id)));
+      if (!fresh.length) return;
+      const first = fresh[0];
+      const tier = CELEBRATION_TIERS[first.tier] || '喜帖';
+      const sender = first.senderName || '道友';
+      const extra = fresh.length > 1 ? `，另有 ${fresh.length - 1} 个` : '';
+      const sent = notifySend('天机阁 · 喜帖', `${sender} 发放了${tier}${extra}，去灵玉阁沾喜气`, 'celebration');
+      if (sent) {
+        saveCelebrationSeen([...new Set([...seen, ...claimable.map((item) => String(item.id))])]);
+      }
+    } catch (e) {
+      /* 接口失败时静默；下一轮再试 */
+    } finally {
+      celebrationBusy = false;
+    }
+  }
+
+  function updateNotifyTribulationPanel() {
+    const panel = document.querySelector('#tianji-notify-panel');
+    if (!panel) return;
+    const guard = panel.querySelector('[data-guard-input]');
+    if (guard && document.activeElement !== guard) guard.value = String(guardRemaining);
+    const list = panel.querySelector('[data-tribulation-list]');
+    if (!list) return;
+    list.textContent = '';
+    const items = (state.tribulationMessages || []).slice(-5).reverse();
+    if (!items.length) {
+      const empty = document.createElement('div');
+      empty.className = 'tianji-notify-tribulation-empty';
+      empty.textContent = '暂无匹配的渡劫消息';
+      list.appendChild(empty);
+      return;
+    }
+    for (const item of items) {
+      const row = document.createElement('div');
+      row.className = 'tianji-notify-tribulation-item';
+      const from = document.createElement('b');
+      from.textContent = item.from || '道友';
+      row.appendChild(from);
+      row.appendChild(document.createTextNode(`：${item.text}`));
+      list.appendChild(row);
+    }
+  }
+
+  function checkTribulation(from, text) {
+    if (!notifySettings.tribulation || guardRemaining <= 0) return;
+    if (!from || from === '系统') return;
+    if (!text.includes('渡劫')) return;
+    if (!/\d{1,3}\s*[,，]\s*\d{1,3}/.test(text)) return;
+    const self = state.welcome && state.welcome.account && state.welcome.account.name;
+    if (self && from === self) return;
+    const message = { from, text, at: Date.now() };
+    state.tribulationMessages = [...(state.tribulationMessages || []), message].slice(-10);
+    notifySend('天机阁 · 道友渡劫', `${from}：${text}（护法剩 ${guardRemaining} 次）`, 'tribulation');
+    updateNotifyTribulationPanel();
+  }
+
+  function scanChat() {
+    ensureGuardDay();
+    const lines = document.querySelectorAll('.chat-log .chat-line');
+    if (!lines.length) return;
+    const first = !chatInitialized;
+    for (const line of lines) {
+      const id = line.getAttribute('data-chat-message');
+      if (!id || chatSeen.has(id)) continue;
+      const textEl = line.querySelector('.chat-text');
+      const fromEl = line.querySelector('.chat-from');
+      const text = textEl ? textEl.textContent || '' : '';
+      const from = fromEl ? fromEl.textContent || '' : '';
+      updateGuardFromText(line.textContent || text);
+      chatSeen.add(id);
+      if (!first) checkTribulation(from, text);
+    }
+    chatInitialized = true;
+  }
+
   function mount() {
     if (!document.documentElement.contains(host)) document.documentElement.appendChild(host);
   }
@@ -1707,10 +2222,34 @@
   if (document.body) mount();
   else document.addEventListener('DOMContentLoaded', mount, { once: true });
 
+  document.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const win = target && target.closest('.settings-window');
+    if (!win) return;
+    const tab = win.querySelector('#tianji-notify-tab');
+    if (!tab) return;
+    if (target.closest('#tianji-notify-tab')) {
+      event.preventDefault();
+      event.stopPropagation();
+      notifyActivate(win, tab, win.querySelector('.settings-tabs'));
+      return;
+    }
+    if (target.closest('.settings-tabs button')) {
+      win.classList.remove('tianji-notify-active');
+      tab.classList.remove('on');
+      tab.setAttribute('aria-selected', 'false');
+    }
+  }, true);
+
   // 动作栏剩余时间：250ms 刷新一次；标签页切回来时立即补算。
   setInterval(scanGameBonuses, 2500);
   setInterval(etaRender, 250);
   setInterval(etaSkillRender, 300);
+  setInterval(notifyEnsureTab, 800);
+  setInterval(notifyCheckEvents, 2000);
+  setInterval(checkCelebrations, 30000);
+  setInterval(scanChat, 1000);
+  setTimeout(() => void checkCelebrations(), 4000);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) etaRender();
   });
