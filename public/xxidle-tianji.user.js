@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.5
+// @version      0.8.6
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -28,7 +28,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.5';
+  const SCRIPT_VERSION = '0.8.6';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const gmGet = typeof GM_getValue === 'function' ? GM_getValue : null;
@@ -176,6 +176,7 @@
       if (data.text) updateGuardFromText(data.text);
       if (data.celebration) scheduleCelebrationCheck();
     }
+    if (data.t === 'chat_message' && data.message) handleIncomingChat(data.message);
     if (data.t === 'market_summary') {
       ingestMarketRows(data.rows, data.full === true);
     }
@@ -2194,6 +2195,19 @@
     state.tribulationMessages = [...(state.tribulationMessages || []), message].slice(-10);
     notifySend('天机阁 · 道友渡劫', `${from}：${text}（护法剩 ${guardRemaining} 次）`, 'tribulation');
     updateNotifyTribulationPanel();
+  }
+
+  function handleIncomingChat(message) {
+    if (!message || typeof message !== 'object') return;
+    const from = String(message.from || message.name || message.senderName || '');
+    const text = String(message.text || '');
+    const id = message.id != null ? String(message.id) : '';
+    updateGuardFromText(text);
+    if (id) {
+      if (chatSeen.has(id)) return;
+      chatSeen.add(id);
+    }
+    checkTribulation(from, text);
   }
 
   function scanChat() {
