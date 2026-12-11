@@ -1,0 +1,2640 @@
+{
+  "updatedAt": "2026-12-11T04:04:32.038Z",
+  "items": {
+    "crucian_whisk": {
+      "name": "灵鲫拂尘",
+      "salePrice": 23,
+      "category": "装备"
+    },
+    "carp_whisk": {
+      "name": "灵鲤拂尘",
+      "salePrice": 52,
+      "category": "装备"
+    },
+    "trout_whisk": {
+      "name": "银鳟拂尘",
+      "salePrice": 107,
+      "category": "装备"
+    },
+    "inkscale_whisk": {
+      "name": "墨鳞拂尘",
+      "salePrice": 220,
+      "category": "装备"
+    },
+    "cloud_scale_whisk": {
+      "name": "云鳞拂尘",
+      "salePrice": 480,
+      "category": "装备"
+    },
+    "dragon_fish_whisk": {
+      "name": "龙鱼拂尘",
+      "salePrice": 1050,
+      "category": "装备"
+    },
+    "grass_fan": {
+      "name": "灵草扇",
+      "salePrice": 23,
+      "category": "装备"
+    },
+    "cloud_fan": {
+      "name": "云花扇",
+      "salePrice": 52,
+      "category": "装备"
+    },
+    "reishi_fan": {
+      "name": "赤芝扇",
+      "salePrice": 107,
+      "category": "装备"
+    },
+    "ginseng_fan": {
+      "name": "九叶扇",
+      "salePrice": 220,
+      "category": "装备"
+    },
+    "snow_lotus_fan": {
+      "name": "雪莲扇",
+      "salePrice": 480,
+      "category": "装备"
+    },
+    "lingzhi_fan": {
+      "name": "太虚芝扇",
+      "salePrice": 1050,
+      "category": "装备"
+    },
+    "copper_seal": {
+      "name": "赤铜印",
+      "salePrice": 23,
+      "category": "装备"
+    },
+    "iron_seal": {
+      "name": "精铁印",
+      "salePrice": 52,
+      "category": "装备"
+    },
+    "darkiron_seal": {
+      "name": "玄铁印",
+      "salePrice": 107,
+      "category": "装备"
+    },
+    "purple_gold_seal": {
+      "name": "紫金印",
+      "salePrice": 220,
+      "category": "装备"
+    },
+    "geng_gold_seal": {
+      "name": "庚金印",
+      "salePrice": 480,
+      "category": "装备"
+    },
+    "xuanming_seal": {
+      "name": "玄冥印",
+      "salePrice": 1050,
+      "category": "装备"
+    },
+    "bronze_crown": {
+      "name": "青铜冠",
+      "salePrice": 27,
+      "category": "装备"
+    },
+    "iron_crown": {
+      "name": "铁纹冠",
+      "salePrice": 53,
+      "category": "装备"
+    },
+    "darkiron_crown": {
+      "name": "玄铁冠",
+      "salePrice": 108,
+      "category": "装备"
+    },
+    "purple_gold_crown": {
+      "name": "紫金冠",
+      "salePrice": 212,
+      "category": "装备"
+    },
+    "geng_gold_crown": {
+      "name": "庚金冠",
+      "salePrice": 511,
+      "category": "装备"
+    },
+    "xuanming_crown": {
+      "name": "玄冥冠",
+      "salePrice": 1120,
+      "category": "装备"
+    },
+    "bronze_greaves": {
+      "name": "青铜护腿",
+      "salePrice": 25,
+      "category": "装备"
+    },
+    "iron_greaves": {
+      "name": "铁纹护腿",
+      "salePrice": 55,
+      "category": "装备"
+    },
+    "darkiron_greaves": {
+      "name": "玄铁护腿",
+      "salePrice": 110,
+      "category": "装备"
+    },
+    "purple_gold_greaves": {
+      "name": "紫金护腿",
+      "salePrice": 225,
+      "category": "装备"
+    },
+    "geng_gold_greaves": {
+      "name": "庚金护腿",
+      "salePrice": 500,
+      "category": "装备"
+    },
+    "xuanming_greaves": {
+      "name": "玄冥护腿",
+      "salePrice": 1100,
+      "category": "装备"
+    },
+    "beast_hide_boots": {
+      "name": "兽皮靴",
+      "salePrice": 20,
+      "category": "装备"
+    },
+    "hard_hide_boots": {
+      "name": "坚皮靴",
+      "salePrice": 45,
+      "category": "装备"
+    },
+    "spirit_hide_boots": {
+      "name": "灵皮靴",
+      "salePrice": 90,
+      "category": "装备"
+    },
+    "ancient_hide_boots": {
+      "name": "古皮靴",
+      "salePrice": 180,
+      "category": "装备"
+    },
+    "cloud_hide_boots": {
+      "name": "云兽皮靴",
+      "salePrice": 400,
+      "category": "装备"
+    },
+    "primal_hide_boots": {
+      "name": "荒兽皮靴",
+      "salePrice": 880,
+      "category": "装备"
+    },
+    "metal_essence": {
+      "name": "金精",
+      "salePrice": 12,
+      "category": "战利品"
+    },
+    "wood_essence": {
+      "name": "木灵",
+      "salePrice": 12,
+      "category": "战利品"
+    },
+    "water_essence": {
+      "name": "水魄",
+      "salePrice": 12,
+      "category": "战利品"
+    },
+    "fire_essence": {
+      "name": "火晶",
+      "salePrice": 12,
+      "category": "战利品"
+    },
+    "earth_essence": {
+      "name": "土髓",
+      "salePrice": 12,
+      "category": "战利品"
+    },
+    "beast_hide": {
+      "name": "兽皮",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "hard_beast_hide": {
+      "name": "坚兽皮",
+      "salePrice": 2,
+      "category": "战利品"
+    },
+    "spirit_beast_hide": {
+      "name": "灵兽皮",
+      "salePrice": 3,
+      "category": "战利品"
+    },
+    "ancient_beast_hide": {
+      "name": "古兽皮",
+      "salePrice": 5,
+      "category": "战利品"
+    },
+    "cloud_beast_hide": {
+      "name": "云兽皮",
+      "salePrice": 8,
+      "category": "战利品"
+    },
+    "primal_beast_hide": {
+      "name": "荒兽皮",
+      "salePrice": 12,
+      "category": "战利品"
+    },
+    "jade_slip_shard": {
+      "name": "玉简残片",
+      "salePrice": 8,
+      "category": "战利品"
+    },
+    "talisman_paper": {
+      "name": "符纸",
+      "salePrice": 2,
+      "category": "符箓"
+    },
+    "earth_talisman": {
+      "name": "土壁符",
+      "salePrice": 7,
+      "category": "符箓"
+    },
+    "wood_talisman": {
+      "name": "木生符",
+      "salePrice": 7,
+      "category": "符箓"
+    },
+    "metal_talisman": {
+      "name": "金锋符",
+      "salePrice": 7,
+      "category": "符箓"
+    },
+    "water_talisman": {
+      "name": "水净符",
+      "salePrice": 7,
+      "category": "符箓"
+    },
+    "fire_talisman": {
+      "name": "火焚符",
+      "salePrice": 7,
+      "category": "符箓"
+    },
+    "heartwood_marrow": {
+      "name": "古木心髓",
+      "salePrice": 300,
+      "category": "战利品"
+    },
+    "magma_crystal": {
+      "name": "炎髓晶",
+      "salePrice": 300,
+      "category": "战利品"
+    },
+    "frost_pearl": {
+      "name": "寒魄珠",
+      "salePrice": 300,
+      "category": "战利品"
+    },
+    "xuan_technique_page": {
+      "name": "玄阶功法残页",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "stele_shard": {
+      "name": "碑屑",
+      "salePrice": 150,
+      "category": "战利品"
+    },
+    "stele_core": {
+      "name": "碑心",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "golden_plume": {
+      "name": "金翎",
+      "salePrice": 150,
+      "category": "战利品"
+    },
+    "roc_heart": {
+      "name": "雕心",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "stele_guard": {
+      "name": "碑纹甲",
+      "salePrice": 942,
+      "category": "装备"
+    },
+    "stele_greaves": {
+      "name": "碑纹护腿",
+      "salePrice": 829,
+      "category": "装备"
+    },
+    "stele_pendant": {
+      "name": "碑心佩",
+      "salePrice": 632,
+      "category": "装备"
+    },
+    "plume_crown": {
+      "name": "金翎冠",
+      "salePrice": 707,
+      "category": "装备"
+    },
+    "plume_boots": {
+      "name": "金翎履",
+      "salePrice": 572,
+      "category": "装备"
+    },
+    "wood_spirit_heart": {
+      "name": "木灵心",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "toad_fire_pellet": {
+      "name": "炎蟾丹",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "imp_king_soul": {
+      "name": "雪魈魄",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "xuan_beast_core": {
+      "name": "玄兽灵核",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "ancient_crown": {
+      "name": "古木冠",
+      "salePrice": 1532,
+      "category": "装备"
+    },
+    "heartwood_pendant": {
+      "name": "木心佩",
+      "salePrice": 1457,
+      "category": "装备"
+    },
+    "toadscale_guard": {
+      "name": "蟾鳞甲",
+      "salePrice": 1602,
+      "category": "装备"
+    },
+    "magma_greaves": {
+      "name": "炎髓护腿",
+      "salePrice": 1489,
+      "category": "装备"
+    },
+    "frost_soul_boots": {
+      "name": "寒魄履",
+      "salePrice": 1397,
+      "category": "装备"
+    },
+    "imp_king_cloak": {
+      "name": "魈王裘",
+      "salePrice": 1602,
+      "category": "装备"
+    },
+    "xuan_beast_sword": {
+      "name": "玄兽剑",
+      "salePrice": 1600,
+      "category": "装备"
+    },
+    "xuan_beast_staff": {
+      "name": "玄兽杖",
+      "salePrice": 1500,
+      "category": "装备"
+    },
+    "xuan_beast_whisk": {
+      "name": "玄兽拂尘",
+      "salePrice": 1450,
+      "category": "装备"
+    },
+    "xuan_beast_fan": {
+      "name": "玄兽扇",
+      "salePrice": 1450,
+      "category": "装备"
+    },
+    "xuan_beast_seal": {
+      "name": "玄兽印",
+      "salePrice": 1500,
+      "category": "装备"
+    },
+    "cloud_thunder_horn": {
+      "name": "云雷角",
+      "salePrice": 450,
+      "category": "战利品"
+    },
+    "thunder_qilin_soul": {
+      "name": "雷麟精魄",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "qilin_horn_crown": {
+      "name": "麟角冠",
+      "salePrice": 2482,
+      "category": "装备"
+    },
+    "thunder_qilin_pendant": {
+      "name": "雷麟佩",
+      "salePrice": 2288,
+      "category": "装备"
+    },
+    "abyss_scale": {
+      "name": "渊蛟鳞",
+      "salePrice": 450,
+      "category": "战利品"
+    },
+    "jiao_pearl": {
+      "name": "蛟珠",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "jiao_scale_guard": {
+      "name": "蛟鳞甲",
+      "salePrice": 2680,
+      "category": "装备"
+    },
+    "tide_step_boots": {
+      "name": "踏浪履",
+      "salePrice": 2380,
+      "category": "装备"
+    },
+    "thunder_ward_bead": {
+      "name": "避雷珠",
+      "salePrice": 1964,
+      "category": "装备"
+    },
+    "realm_shard": {
+      "name": "秘境碎片",
+      "salePrice": 20,
+      "category": "令牌"
+    },
+    "realm_pass_beiling": {
+      "name": "秘境令·北岭古洞",
+      "salePrice": 200,
+      "category": "令牌"
+    },
+    "boss_shard": {
+      "name": "首领碎片",
+      "salePrice": 15,
+      "category": "令牌"
+    },
+    "boss_pass_1": {
+      "name": "首领令·一档",
+      "salePrice": 60,
+      "category": "令牌"
+    },
+    "boss_pass_2": {
+      "name": "首领令·二档",
+      "salePrice": 100,
+      "category": "令牌"
+    },
+    "boss_pass_3": {
+      "name": "首领令·三档",
+      "salePrice": 150,
+      "category": "令牌"
+    },
+    "cave_crystal": {
+      "name": "古洞玄晶",
+      "salePrice": 400,
+      "category": "战利品"
+    },
+    "unid_gear_0": {
+      "name": "尘封青铜器",
+      "salePrice": 15,
+      "category": "装备"
+    },
+    "unid_gear_1": {
+      "name": "尘封铁器",
+      "salePrice": 35,
+      "category": "装备"
+    },
+    "unid_gear_2": {
+      "name": "尘封玄铁器",
+      "salePrice": 80,
+      "category": "装备"
+    },
+    "unid_gear_3": {
+      "name": "尘封紫金器",
+      "salePrice": 180,
+      "category": "装备"
+    },
+    "unid_gear_4": {
+      "name": "尘封庚金器",
+      "salePrice": 400,
+      "category": "装备"
+    },
+    "unid_gear_5": {
+      "name": "尘封玄冥器",
+      "salePrice": 900,
+      "category": "装备"
+    },
+    "appraisal_talisman": {
+      "name": "鉴宝符",
+      "salePrice": 30,
+      "category": "符箓"
+    },
+    "jade_bag": {
+      "name": "灵玉袋",
+      "salePrice": 1,
+      "category": "珍宝"
+    },
+    "card_voucher_basic": {
+      "name": "月卡凭证·权益",
+      "salePrice": 1,
+      "category": "珍宝"
+    },
+    "fortune_incense": {
+      "name": "瑞气香",
+      "salePrice": 1,
+      "category": "符箓"
+    },
+    "star_lock_talisman": {
+      "name": "定星符",
+      "salePrice": 1,
+      "category": "符箓"
+    },
+    "nascent_essence": {
+      "name": "婴元灵液",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "yangying_pill": {
+      "name": "养婴丹",
+      "salePrice": 209,
+      "category": "丹药"
+    },
+    "yangying_pill_degraded": {
+      "name": "养婴劣丹",
+      "salePrice": 105,
+      "category": "丹药"
+    },
+    "yuanying_advancement_pill": {
+      "name": "元婴晋阶丹",
+      "salePrice": 522,
+      "category": "丹药"
+    },
+    "yuanying_advancement_pill_degraded": {
+      "name": "元婴晋阶劣丹",
+      "salePrice": 261,
+      "category": "丹药"
+    },
+    "nascent_soul_pill": {
+      "name": "结婴丹",
+      "salePrice": 1420,
+      "category": "丹药"
+    },
+    "return_talisman": {
+      "name": "回城符",
+      "salePrice": 12,
+      "category": "符箓"
+    },
+    "swift_talisman_1": {
+      "name": "疾行符",
+      "salePrice": 20,
+      "category": "符箓"
+    },
+    "blink_talisman": {
+      "name": "缩地符",
+      "salePrice": 32,
+      "category": "符箓"
+    },
+    "swift_talisman_2": {
+      "name": "神行符",
+      "salePrice": 40,
+      "category": "符箓"
+    },
+    "light_step_dish_1": {
+      "name": "清风鱼脍",
+      "salePrice": 26,
+      "category": "灵膳"
+    },
+    "light_step_dish_2": {
+      "name": "踏云灵羹",
+      "salePrice": 115,
+      "category": "灵膳"
+    },
+    "qi_nurture_custard": {
+      "name": "养气蛋羹",
+      "salePrice": 22,
+      "category": "灵膳"
+    },
+    "qi_nurture_congee": {
+      "name": "养气乳粥",
+      "salePrice": 42,
+      "category": "灵膳"
+    },
+    "qi_nurture_broth": {
+      "name": "养气雪羹",
+      "salePrice": 85,
+      "category": "灵膳"
+    },
+    "shanjun_claw": {
+      "name": "山君铁爪",
+      "salePrice": 45,
+      "category": "战利品"
+    },
+    "shanjun_core": {
+      "name": "山君妖核",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "jade_fang": {
+      "name": "碧鳞毒牙",
+      "salePrice": 50,
+      "category": "战利品"
+    },
+    "python_core": {
+      "name": "碧鳞蛇胆",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "crimson_fur": {
+      "name": "赤岩炎毛",
+      "salePrice": 60,
+      "category": "战利品"
+    },
+    "ape_core": {
+      "name": "赤岩妖核",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "fusang_twig": {
+      "name": "扶桑灵枝",
+      "salePrice": 450,
+      "category": "战利品"
+    },
+    "fusang_heart": {
+      "name": "扶桑灵心",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "flame_dragon_scale": {
+      "name": "赤霄龙鳞",
+      "salePrice": 450,
+      "category": "战利品"
+    },
+    "flame_dragon_core": {
+      "name": "炎龙火核",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "kunyue_slab": {
+      "name": "坤岳灵岩",
+      "salePrice": 450,
+      "category": "战利品"
+    },
+    "kunyue_core": {
+      "name": "坤岳岩核",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "chuxuan_core": {
+      "name": "初玄灵核",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "beiling_core": {
+      "name": "碑翎灵核",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "jiuxiao_core": {
+      "name": "九霄灵核",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "cangyuan_core": {
+      "name": "沧渊灵核",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "shanjun_guard": {
+      "name": "山君护甲",
+      "salePrice": 218,
+      "category": "装备"
+    },
+    "shanjun_greaves": {
+      "name": "山君护腿",
+      "salePrice": 196,
+      "category": "装备"
+    },
+    "jade_python_crown": {
+      "name": "碧鳞冠",
+      "salePrice": 230,
+      "category": "装备"
+    },
+    "jade_python_boots": {
+      "name": "毒蟒履",
+      "salePrice": 198,
+      "category": "装备"
+    },
+    "crimson_ape_pendant": {
+      "name": "赤岩坠",
+      "salePrice": 278,
+      "category": "装备"
+    },
+    "chuxuan_sword": {
+      "name": "初玄剑",
+      "salePrice": 350,
+      "category": "装备"
+    },
+    "chuxuan_staff": {
+      "name": "初玄杖",
+      "salePrice": 300,
+      "category": "装备"
+    },
+    "chuxuan_whisk": {
+      "name": "初玄拂尘",
+      "salePrice": 270,
+      "category": "装备"
+    },
+    "chuxuan_fan": {
+      "name": "初玄扇",
+      "salePrice": 270,
+      "category": "装备"
+    },
+    "chuxuan_seal": {
+      "name": "初玄印",
+      "salePrice": 300,
+      "category": "装备"
+    },
+    "beiling_sword": {
+      "name": "碑翎剑",
+      "salePrice": 940,
+      "category": "装备"
+    },
+    "beiling_staff": {
+      "name": "碑翎杖",
+      "salePrice": 840,
+      "category": "装备"
+    },
+    "beiling_whisk": {
+      "name": "碑翎拂尘",
+      "salePrice": 790,
+      "category": "装备"
+    },
+    "beiling_fan": {
+      "name": "碑翎扇",
+      "salePrice": 790,
+      "category": "装备"
+    },
+    "beiling_seal": {
+      "name": "碑翎印",
+      "salePrice": 840,
+      "category": "装备"
+    },
+    "yunlei_greaves": {
+      "name": "云雷护腿",
+      "salePrice": 2450,
+      "category": "装备"
+    },
+    "fusang_guard": {
+      "name": "扶桑灵甲",
+      "salePrice": 2780,
+      "category": "装备"
+    },
+    "fusang_boots": {
+      "name": "青羽灵履",
+      "salePrice": 2320,
+      "category": "装备"
+    },
+    "jiuxiao_sword": {
+      "name": "九霄剑",
+      "salePrice": 2680,
+      "category": "装备"
+    },
+    "jiuxiao_staff": {
+      "name": "九霄杖",
+      "salePrice": 2400,
+      "category": "装备"
+    },
+    "jiuxiao_whisk": {
+      "name": "九霄拂尘",
+      "salePrice": 2260,
+      "category": "装备"
+    },
+    "jiuxiao_fan": {
+      "name": "九霄扇",
+      "salePrice": 2260,
+      "category": "装备"
+    },
+    "jiuxiao_seal": {
+      "name": "九霄印",
+      "salePrice": 2400,
+      "category": "装备"
+    },
+    "flame_dragon_crown": {
+      "name": "炎龙冠",
+      "salePrice": 2520,
+      "category": "装备"
+    },
+    "flame_dragon_greaves": {
+      "name": "焚天护腿",
+      "salePrice": 2450,
+      "category": "装备"
+    },
+    "kunyue_pendant": {
+      "name": "坤岳镇心佩",
+      "salePrice": 2340,
+      "category": "装备"
+    },
+    "kunyue_guard": {
+      "name": "岩魁玄甲",
+      "salePrice": 2700,
+      "category": "装备"
+    },
+    "cangyuan_sword": {
+      "name": "沧渊剑",
+      "salePrice": 2700,
+      "category": "装备"
+    },
+    "cangyuan_staff": {
+      "name": "沧渊杖",
+      "salePrice": 2420,
+      "category": "装备"
+    },
+    "cangyuan_whisk": {
+      "name": "沧渊拂尘",
+      "salePrice": 2280,
+      "category": "装备"
+    },
+    "cangyuan_fan": {
+      "name": "沧渊扇",
+      "salePrice": 2280,
+      "category": "装备"
+    },
+    "cangyuan_seal": {
+      "name": "沧渊印",
+      "salePrice": 2420,
+      "category": "装备"
+    },
+    "unid_boss_shanjun": {
+      "name": "尘封山君器胚",
+      "salePrice": 55,
+      "category": "装备"
+    },
+    "unid_boss_python": {
+      "name": "尘封碧鳞器胚",
+      "salePrice": 55,
+      "category": "装备"
+    },
+    "unid_boss_ape": {
+      "name": "尘封赤岩器胚",
+      "salePrice": 110,
+      "category": "装备"
+    },
+    "unid_boss_stele": {
+      "name": "尘封碑纹器胚",
+      "salePrice": 240,
+      "category": "装备"
+    },
+    "unid_boss_roc": {
+      "name": "尘封金翎器胚",
+      "salePrice": 240,
+      "category": "装备"
+    },
+    "unid_boss_heartwood": {
+      "name": "尘封古木器胚",
+      "salePrice": 280,
+      "category": "装备"
+    },
+    "unid_boss_toad": {
+      "name": "尘封炎蟾器胚",
+      "salePrice": 280,
+      "category": "装备"
+    },
+    "unid_boss_impking": {
+      "name": "尘封寒魄器胚",
+      "salePrice": 280,
+      "category": "装备"
+    },
+    "unid_boss_qilin": {
+      "name": "尘封云雷器胚",
+      "salePrice": 520,
+      "category": "装备"
+    },
+    "unid_boss_fusang": {
+      "name": "尘封扶桑器胚",
+      "salePrice": 520,
+      "category": "装备"
+    },
+    "unid_boss_jiao": {
+      "name": "尘封渊蛟器胚",
+      "salePrice": 580,
+      "category": "装备"
+    },
+    "unid_boss_flame_dragon": {
+      "name": "尘封炎龙器胚",
+      "salePrice": 580,
+      "category": "装备"
+    },
+    "unid_boss_kunyue": {
+      "name": "尘封坤岳器胚",
+      "salePrice": 580,
+      "category": "装备"
+    },
+    "ice_lord_crystal": {
+      "name": "冰尊玄晶",
+      "salePrice": 650,
+      "category": "战利品"
+    },
+    "ice_lord_heart": {
+      "name": "冰尊之心",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "inscription_remnant": {
+      "name": "技能残页",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "ice_lord_guard": {
+      "name": "冰尊玄甲",
+      "salePrice": 5800,
+      "category": "装备"
+    },
+    "ice_lord_greaves": {
+      "name": "玄冰护腿",
+      "salePrice": 5200,
+      "category": "装备"
+    },
+    "ice_lord_pendant": {
+      "name": "冰魄心佩",
+      "salePrice": 5000,
+      "category": "装备"
+    },
+    "unid_boss_ice_lord": {
+      "name": "尘封冰尊器胚",
+      "salePrice": 780,
+      "category": "装备"
+    },
+    "jianmu_king_pith": {
+      "name": "神王木髓",
+      "salePrice": 650,
+      "category": "战利品"
+    },
+    "jianmu_king_heart": {
+      "name": "建木之心",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "xuanjian_core": {
+      "name": "冥木灵核",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "jianmu_king_crown": {
+      "name": "建木神冠",
+      "salePrice": 5200,
+      "category": "装备"
+    },
+    "jianmu_king_boots": {
+      "name": "神王踏根履",
+      "salePrice": 4400,
+      "category": "装备"
+    },
+    "xuanjian_sword": {
+      "name": "冥木剑",
+      "salePrice": 5400,
+      "category": "装备"
+    },
+    "xuanjian_staff": {
+      "name": "冥木杖",
+      "salePrice": 4700,
+      "category": "装备"
+    },
+    "xuanjian_whisk": {
+      "name": "冥木拂尘",
+      "salePrice": 4400,
+      "category": "装备"
+    },
+    "xuanjian_fan": {
+      "name": "冥木扇",
+      "salePrice": 4400,
+      "category": "装备"
+    },
+    "xuanjian_seal": {
+      "name": "冥木印",
+      "salePrice": 4700,
+      "category": "装备"
+    },
+    "unid_boss_jianmu_king": {
+      "name": "尘封神王器胚",
+      "salePrice": 780,
+      "category": "装备"
+    },
+    "golden_peng_plume": {
+      "name": "金鹏翎羽",
+      "salePrice": 700,
+      "category": "战利品"
+    },
+    "golden_peng_heart": {
+      "name": "金鹏之心",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "stone_ancestor_marrow": {
+      "name": "石祖岳髓",
+      "salePrice": 700,
+      "category": "战利品"
+    },
+    "stone_ancestor_heart": {
+      "name": "石祖之心",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "xianyue_core": {
+      "name": "仙岳灵核",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "golden_peng_crown": {
+      "name": "金鹏翎冠",
+      "salePrice": 5600,
+      "category": "装备"
+    },
+    "golden_peng_boots": {
+      "name": "金翅踏云履",
+      "salePrice": 4750,
+      "category": "装备"
+    },
+    "stone_ancestor_guard": {
+      "name": "石祖镇岳甲",
+      "salePrice": 6260,
+      "category": "装备"
+    },
+    "stone_ancestor_greaves": {
+      "name": "岳纹护腿",
+      "salePrice": 5620,
+      "category": "装备"
+    },
+    "stone_ancestor_pendant": {
+      "name": "石祖心佩",
+      "salePrice": 5400,
+      "category": "装备"
+    },
+    "xianyue_sword": {
+      "name": "仙岳剑",
+      "salePrice": 5830,
+      "category": "装备"
+    },
+    "xianyue_staff": {
+      "name": "仙岳杖",
+      "salePrice": 5080,
+      "category": "装备"
+    },
+    "xianyue_whisk": {
+      "name": "仙岳拂尘",
+      "salePrice": 4750,
+      "category": "装备"
+    },
+    "xianyue_fan": {
+      "name": "仙岳扇",
+      "salePrice": 4750,
+      "category": "装备"
+    },
+    "xianyue_seal": {
+      "name": "仙岳印",
+      "salePrice": 5080,
+      "category": "装备"
+    },
+    "unid_boss_golden_peng": {
+      "name": "尘封金鹏器胚",
+      "salePrice": 840,
+      "category": "装备"
+    },
+    "unid_boss_stone_ancestor": {
+      "name": "尘封石祖器胚",
+      "salePrice": 840,
+      "category": "装备"
+    },
+    "flame_phoenix_plume": {
+      "name": "炎凰真羽",
+      "salePrice": 750,
+      "category": "战利品"
+    },
+    "flame_phoenix_heart": {
+      "name": "炎凰之心",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "taixu_jiao_scale": {
+      "name": "太虚蛟鳞",
+      "salePrice": 750,
+      "category": "战利品"
+    },
+    "taixu_jiao_heart": {
+      "name": "古蛟之心",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "lixu_core": {
+      "name": "离虚灵核",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "flame_phoenix_crown": {
+      "name": "炎凰翎冠",
+      "salePrice": 6030,
+      "category": "装备"
+    },
+    "flame_phoenix_boots": {
+      "name": "凰羽步云履",
+      "salePrice": 5100,
+      "category": "装备"
+    },
+    "taixu_jiao_guard": {
+      "name": "太虚蛟鳞甲",
+      "salePrice": 6730,
+      "category": "装备"
+    },
+    "taixu_jiao_greaves": {
+      "name": "太虚护腿",
+      "salePrice": 6030,
+      "category": "装备"
+    },
+    "taixu_jiao_pendant": {
+      "name": "蛟珠心佩",
+      "salePrice": 5800,
+      "category": "装备"
+    },
+    "lixu_sword": {
+      "name": "离虚剑",
+      "salePrice": 6260,
+      "category": "装备"
+    },
+    "lixu_staff": {
+      "name": "离虚杖",
+      "salePrice": 5450,
+      "category": "装备"
+    },
+    "lixu_whisk": {
+      "name": "离虚拂尘",
+      "salePrice": 5100,
+      "category": "装备"
+    },
+    "lixu_fan": {
+      "name": "离虚扇",
+      "salePrice": 5100,
+      "category": "装备"
+    },
+    "lixu_seal": {
+      "name": "离虚印",
+      "salePrice": 5450,
+      "category": "装备"
+    },
+    "unid_boss_flame_phoenix": {
+      "name": "尘封炎凰器胚",
+      "salePrice": 900,
+      "category": "装备"
+    },
+    "unid_boss_taixu_jiao": {
+      "name": "尘封古蛟器胚",
+      "salePrice": 900,
+      "category": "装备"
+    },
+    "ward_talisman": {
+      "name": "护器符",
+      "salePrice": 1,
+      "category": "符箓"
+    },
+    "pest_talisman": {
+      "name": "驱虫符",
+      "salePrice": 62,
+      "category": "符箓"
+    },
+    "rain_talisman": {
+      "name": "祈雨符",
+      "salePrice": 62,
+      "category": "符箓"
+    },
+    "frost_talisman": {
+      "name": "护苗符",
+      "salePrice": 62,
+      "category": "符箓"
+    },
+    "quench_sand": {
+      "name": "淬火砂",
+      "salePrice": 28,
+      "category": "金属锭"
+    },
+    "steel_sand": {
+      "name": "精钢砂",
+      "salePrice": 39,
+      "category": "金属锭"
+    },
+    "dark_crystal_sand": {
+      "name": "玄晶砂",
+      "salePrice": 63,
+      "category": "金属锭"
+    },
+    "purple_gold_sand": {
+      "name": "紫金砂",
+      "salePrice": 110,
+      "category": "金属锭"
+    },
+    "geng_gold_sand": {
+      "name": "庚金砂",
+      "salePrice": 200,
+      "category": "金属锭"
+    },
+    "bronze_salve": {
+      "name": "青铜养器膏",
+      "salePrice": 18,
+      "category": "金属锭"
+    },
+    "iron_salve": {
+      "name": "铁养器膏",
+      "salePrice": 31,
+      "category": "金属锭"
+    },
+    "darkiron_salve": {
+      "name": "玄铁养器膏",
+      "salePrice": 62,
+      "category": "金属锭"
+    },
+    "purple_gold_salve": {
+      "name": "紫金养器膏",
+      "salePrice": 130,
+      "category": "金属锭"
+    },
+    "geng_gold_salve": {
+      "name": "庚金养器膏",
+      "salePrice": 288,
+      "category": "金属锭"
+    },
+    "spirit_beast_bone": {
+      "name": "灵兽骨",
+      "salePrice": 3,
+      "category": "战利品"
+    },
+    "purple_gold_ore": {
+      "name": "紫金矿",
+      "salePrice": 20,
+      "category": "矿石"
+    },
+    "ancient_sandalwood": {
+      "name": "古檀木",
+      "salePrice": 20,
+      "category": "木材"
+    },
+    "nineleaf_ginseng": {
+      "name": "九叶参",
+      "salePrice": 20,
+      "category": "草药"
+    },
+    "inkscale_fish": {
+      "name": "墨鳞鱼",
+      "salePrice": 20,
+      "category": "鱼类"
+    },
+    "purple_gold_ingot": {
+      "name": "紫金锭",
+      "salePrice": 64,
+      "category": "金属锭"
+    },
+    "geng_gold_ore": {
+      "name": "庚金矿",
+      "salePrice": 45,
+      "category": "矿石"
+    },
+    "thunderstruck_wood": {
+      "name": "雷击木",
+      "salePrice": 45,
+      "category": "木材"
+    },
+    "snow_lotus": {
+      "name": "雪莲",
+      "salePrice": 45,
+      "category": "草药"
+    },
+    "cloud_scale_fish": {
+      "name": "云鳞鱼",
+      "salePrice": 45,
+      "category": "鱼类"
+    },
+    "geng_gold_ingot": {
+      "name": "庚金锭",
+      "salePrice": 171,
+      "category": "金属锭"
+    },
+    "geng_gold_pickaxe": {
+      "name": "庚金矿镐",
+      "salePrice": 426,
+      "category": "工具"
+    },
+    "geng_gold_axe": {
+      "name": "庚金斧",
+      "salePrice": 426,
+      "category": "工具"
+    },
+    "geng_gold_sickle": {
+      "name": "庚金药镰",
+      "salePrice": 426,
+      "category": "工具"
+    },
+    "geng_gold_rod": {
+      "name": "庚金钓竿",
+      "salePrice": 426,
+      "category": "工具"
+    },
+    "geng_gold_spell_sword": {
+      "name": "庚金法剑",
+      "salePrice": 667,
+      "category": "装备"
+    },
+    "thunder_wood_staff": {
+      "name": "雷木灵杖",
+      "salePrice": 400,
+      "category": "装备"
+    },
+    "geng_gold_guard": {
+      "name": "庚金护甲",
+      "salePrice": 753,
+      "category": "装备"
+    },
+    "cloud_bone_charm": {
+      "name": "云兽骨符",
+      "salePrice": 308,
+      "category": "装备"
+    },
+    "xuanming_ore": {
+      "name": "玄冥星铁矿",
+      "salePrice": 95,
+      "category": "矿石"
+    },
+    "jianmu_wood": {
+      "name": "建木神檀",
+      "salePrice": 95,
+      "category": "木材"
+    },
+    "taixu_lingzhi": {
+      "name": "太虚灵芝",
+      "salePrice": 95,
+      "category": "草药"
+    },
+    "xuanming_dragon_fish": {
+      "name": "玄冥龙鱼",
+      "salePrice": 95,
+      "category": "鱼类"
+    },
+    "xuanming_ingot": {
+      "name": "玄冥星铁锭",
+      "salePrice": 365,
+      "category": "金属锭"
+    },
+    "xuanming_sand": {
+      "name": "玄冥星砂",
+      "salePrice": 420,
+      "category": "金属锭"
+    },
+    "xuanming_salve": {
+      "name": "玄冥养器膏",
+      "salePrice": 612,
+      "category": "金属锭"
+    },
+    "xuanming_pickaxe": {
+      "name": "玄冥矿镐",
+      "salePrice": 910,
+      "category": "工具"
+    },
+    "xuanming_axe": {
+      "name": "玄冥斧",
+      "salePrice": 910,
+      "category": "工具"
+    },
+    "xuanming_sickle": {
+      "name": "玄冥药镰",
+      "salePrice": 910,
+      "category": "工具"
+    },
+    "xuanming_rod": {
+      "name": "玄冥钓竿",
+      "salePrice": 910,
+      "category": "工具"
+    },
+    "xuanming_spell_sword": {
+      "name": "玄冥法剑",
+      "salePrice": 1460,
+      "category": "装备"
+    },
+    "jianmu_staff": {
+      "name": "建木灵杖",
+      "salePrice": 880,
+      "category": "装备"
+    },
+    "xuanming_guard": {
+      "name": "玄冥护甲",
+      "salePrice": 1650,
+      "category": "装备"
+    },
+    "primal_bone_charm": {
+      "name": "荒兽骨符",
+      "salePrice": 680,
+      "category": "装备"
+    },
+    "primal_beast_bone": {
+      "name": "荒兽骨",
+      "salePrice": 12,
+      "category": "战利品"
+    },
+    "purple_gold_pickaxe": {
+      "name": "紫金矿镐",
+      "salePrice": 163,
+      "category": "工具"
+    },
+    "purple_gold_axe": {
+      "name": "紫金斧",
+      "salePrice": 163,
+      "category": "工具"
+    },
+    "purple_gold_sickle": {
+      "name": "紫金药镰",
+      "salePrice": 163,
+      "category": "工具"
+    },
+    "purple_gold_rod": {
+      "name": "紫金钓竿",
+      "salePrice": 163,
+      "category": "工具"
+    },
+    "purple_gold_spell_sword": {
+      "name": "紫金法剑",
+      "salePrice": 273,
+      "category": "装备"
+    },
+    "sandalwood_spirit_staff": {
+      "name": "檀木灵杖",
+      "salePrice": 176,
+      "category": "装备"
+    },
+    "purple_gold_guard": {
+      "name": "紫金护甲",
+      "salePrice": 282,
+      "category": "装备"
+    },
+    "ancient_bone_charm": {
+      "name": "古兽骨符",
+      "salePrice": 137,
+      "category": "装备"
+    },
+    "red_reishi_health_pill": {
+      "name": "赤芝回春丹",
+      "salePrice": 53,
+      "category": "丹药"
+    },
+    "red_reishi_health_pill_degraded": {
+      "name": "赤芝回春劣丹",
+      "salePrice": 27,
+      "category": "丹药"
+    },
+    "red_reishi_mana_pill": {
+      "name": "赤芝回灵丹",
+      "salePrice": 53,
+      "category": "丹药"
+    },
+    "red_reishi_mana_pill_degraded": {
+      "name": "赤芝回灵劣丹",
+      "salePrice": 27,
+      "category": "丹药"
+    },
+    "foundation_health_pill": {
+      "name": "筑基回春丹",
+      "salePrice": 33,
+      "category": "丹药"
+    },
+    "foundation_health_pill_degraded": {
+      "name": "筑基回春劣丹",
+      "salePrice": 17,
+      "category": "丹药"
+    },
+    "spirit_gathering_pill": {
+      "name": "筑基回灵丹",
+      "salePrice": 31,
+      "category": "丹药"
+    },
+    "spirit_gathering_pill_degraded": {
+      "name": "筑基回灵劣丹",
+      "salePrice": 16,
+      "category": "丹药"
+    },
+    "golden_core_health_pill": {
+      "name": "金丹回春丹",
+      "salePrice": 73,
+      "category": "丹药"
+    },
+    "golden_core_health_pill_degraded": {
+      "name": "金丹回春劣丹",
+      "salePrice": 37,
+      "category": "丹药"
+    },
+    "golden_core_mana_pill": {
+      "name": "金丹回灵丹",
+      "salePrice": 70,
+      "category": "丹药"
+    },
+    "golden_core_mana_pill_degraded": {
+      "name": "金丹回灵劣丹",
+      "salePrice": 35,
+      "category": "丹药"
+    },
+    "ginseng_inkscale_soup": {
+      "name": "参鳞鱼羹",
+      "salePrice": 55,
+      "category": "灵膳"
+    },
+    "cloud_fish_lotus_soup": {
+      "name": "云鳞鱼羹",
+      "salePrice": 120,
+      "category": "灵膳"
+    },
+    "cloud_beast_bone": {
+      "name": "云兽骨",
+      "salePrice": 8,
+      "category": "战利品"
+    },
+    "ancient_beast_bone": {
+      "name": "古兽骨",
+      "salePrice": 5,
+      "category": "战利品"
+    },
+    "darkiron_spell_sword": {
+      "name": "玄铁法剑",
+      "salePrice": 142,
+      "category": "装备"
+    },
+    "bamboo_spirit_staff": {
+      "name": "青竹灵杖",
+      "salePrice": 92,
+      "category": "装备"
+    },
+    "darkiron_guard": {
+      "name": "玄铁护甲",
+      "salePrice": 141,
+      "category": "装备"
+    },
+    "spirit_bone_charm": {
+      "name": "灵骨坠",
+      "salePrice": 72,
+      "category": "装备"
+    },
+    "hard_beast_bone": {
+      "name": "坚兽骨",
+      "salePrice": 2,
+      "category": "战利品"
+    },
+    "iron_spell_sword": {
+      "name": "铁纹法剑",
+      "salePrice": 69,
+      "category": "装备"
+    },
+    "birch_spirit_staff": {
+      "name": "桦木灵杖",
+      "salePrice": 47,
+      "category": "装备"
+    },
+    "iron_guard": {
+      "name": "铁纹护甲",
+      "salePrice": 66,
+      "category": "装备"
+    },
+    "hard_bone_charm": {
+      "name": "坚骨坠",
+      "salePrice": 36,
+      "category": "装备"
+    },
+    "beast_bone": {
+      "name": "兽骨",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "beast_bone_charm": {
+      "name": "兽骨坠",
+      "salePrice": 18,
+      "category": "装备"
+    },
+    "health_pill": {
+      "name": "回春丹",
+      "salePrice": 10,
+      "category": "丹药"
+    },
+    "health_pill_degraded": {
+      "name": "回春劣丹",
+      "salePrice": 5,
+      "category": "丹药"
+    },
+    "mana_pill": {
+      "name": "回灵丹",
+      "salePrice": 10,
+      "category": "丹药"
+    },
+    "mana_pill_degraded": {
+      "name": "回灵劣丹",
+      "salePrice": 5,
+      "category": "丹药"
+    },
+    "bronze_spell_sword": {
+      "name": "青铜法剑",
+      "salePrice": 36,
+      "category": "装备"
+    },
+    "wood_spirit_staff": {
+      "name": "木灵杖",
+      "salePrice": 19,
+      "category": "装备"
+    },
+    "bronze_guard": {
+      "name": "青铜护具",
+      "salePrice": 33,
+      "category": "装备"
+    },
+    "wood_charm": {
+      "name": "木护符",
+      "salePrice": 16,
+      "category": "装备"
+    },
+    "darkiron_ore": {
+      "name": "玄铁矿石",
+      "salePrice": 9,
+      "category": "矿石"
+    },
+    "bamboo": {
+      "name": "青竹",
+      "salePrice": 9,
+      "category": "木材"
+    },
+    "red_reishi": {
+      "name": "赤芝",
+      "salePrice": 9,
+      "category": "草药"
+    },
+    "silver_trout": {
+      "name": "银鳟",
+      "salePrice": 9,
+      "category": "鱼类"
+    },
+    "darkiron_ingot": {
+      "name": "玄铁锭",
+      "salePrice": 32,
+      "category": "金属锭"
+    },
+    "darkiron_pickaxe": {
+      "name": "玄铁矿镐",
+      "salePrice": 82,
+      "category": "工具"
+    },
+    "darkiron_axe": {
+      "name": "玄铁斧",
+      "salePrice": 82,
+      "category": "工具"
+    },
+    "darkiron_sickle": {
+      "name": "玄铁药镰",
+      "salePrice": 82,
+      "category": "工具"
+    },
+    "darkiron_rod": {
+      "name": "玄铁钓竿",
+      "salePrice": 82,
+      "category": "工具"
+    },
+    "reishi_trout_soup": {
+      "name": "赤芝银鳟汤",
+      "salePrice": 35,
+      "category": "灵膳"
+    },
+    "copper_ore": {
+      "name": "赤铜矿",
+      "salePrice": 2,
+      "category": "矿石"
+    },
+    "tin_ore": {
+      "name": "白锡矿",
+      "salePrice": 3,
+      "category": "矿石"
+    },
+    "iron_ore": {
+      "name": "精铁矿",
+      "salePrice": 5,
+      "category": "矿石"
+    },
+    "cinnabar": {
+      "name": "朱砂",
+      "salePrice": 12,
+      "category": "矿石"
+    },
+    "grass_silk": {
+      "name": "灵草丝",
+      "salePrice": 6,
+      "category": "丝线"
+    },
+    "cloud_silk": {
+      "name": "云花丝",
+      "salePrice": 15,
+      "category": "丝线"
+    },
+    "reishi_silk": {
+      "name": "赤芝丝",
+      "salePrice": 27,
+      "category": "丝线"
+    },
+    "ginseng_silk": {
+      "name": "九叶参丝",
+      "salePrice": 60,
+      "category": "丝线"
+    },
+    "lotus_silk": {
+      "name": "雪莲丝",
+      "salePrice": 135,
+      "category": "丝线"
+    },
+    "lingzhi_silk": {
+      "name": "太虚芝丝",
+      "salePrice": 285,
+      "category": "丝线"
+    },
+    "sword_whetstone": {
+      "name": "砺剑石",
+      "salePrice": 100,
+      "category": "器物"
+    },
+    "qiankun_pouch_1": {
+      "name": "一阶乾坤袋",
+      "salePrice": 116,
+      "category": "器物"
+    },
+    "qiankun_pouch_2": {
+      "name": "二阶乾坤袋",
+      "salePrice": 214,
+      "category": "器物"
+    },
+    "qiankun_pouch_3": {
+      "name": "三阶乾坤袋",
+      "salePrice": 342,
+      "category": "器物"
+    },
+    "qiankun_pouch_4": {
+      "name": "四阶乾坤袋",
+      "salePrice": 688,
+      "category": "器物"
+    },
+    "qiankun_pouch_5": {
+      "name": "五阶乾坤袋",
+      "salePrice": 1462,
+      "category": "器物"
+    },
+    "qiankun_pouch_6": {
+      "name": "六阶乾坤袋",
+      "salePrice": 2994,
+      "category": "器物"
+    },
+    "stump_stool": {
+      "name": "树桩凳",
+      "salePrice": 24,
+      "category": "陈设"
+    },
+    "potted_pine": {
+      "name": "盆松",
+      "salePrice": 28,
+      "category": "陈设"
+    },
+    "cloud_flower_planter": {
+      "name": "云花圃",
+      "salePrice": 90,
+      "category": "陈设"
+    },
+    "silk_screen": {
+      "name": "云纱屏风",
+      "salePrice": 140,
+      "category": "陈设"
+    },
+    "bamboo_lantern": {
+      "name": "竹灯笼",
+      "salePrice": 153,
+      "category": "陈设"
+    },
+    "sandalwood_desk": {
+      "name": "檀木书案",
+      "salePrice": 380,
+      "category": "陈设"
+    },
+    "snow_lotus_vat": {
+      "name": "雪莲缸",
+      "salePrice": 540,
+      "category": "陈设"
+    },
+    "bronze_lamp": {
+      "name": "青铜灯",
+      "salePrice": 60,
+      "category": "陈设"
+    },
+    "iron_censer": {
+      "name": "铁香炉",
+      "salePrice": 120,
+      "category": "陈设"
+    },
+    "darkiron_cauldron": {
+      "name": "玄铁鼎",
+      "salePrice": 256,
+      "category": "陈设"
+    },
+    "purple_gold_crane": {
+      "name": "紫金鹤",
+      "salePrice": 384,
+      "category": "陈设"
+    },
+    "geng_gold_chimes": {
+      "name": "庚金编钟",
+      "salePrice": 864,
+      "category": "陈设"
+    },
+    "bronze_ingot": {
+      "name": "青铜锭",
+      "salePrice": 10,
+      "category": "金属锭"
+    },
+    "bronze_pickaxe": {
+      "name": "青铜矿镐",
+      "salePrice": 25,
+      "category": "工具"
+    },
+    "pine_log": {
+      "name": "灵松木",
+      "salePrice": 2,
+      "category": "木材"
+    },
+    "birch_log": {
+      "name": "灵桦木",
+      "salePrice": 5,
+      "category": "木材"
+    },
+    "bronze_axe": {
+      "name": "青铜斧",
+      "salePrice": 27,
+      "category": "工具"
+    },
+    "iron_ingot": {
+      "name": "铁锭",
+      "salePrice": 15,
+      "category": "金属锭"
+    },
+    "sect_token": {
+      "name": "宗门令",
+      "salePrice": 300,
+      "category": "信物"
+    },
+    "iron_pickaxe": {
+      "name": "铁矿镐",
+      "salePrice": 40,
+      "category": "工具"
+    },
+    "iron_axe": {
+      "name": "铁斧",
+      "salePrice": 43,
+      "category": "工具"
+    },
+    "spirit_grass": {
+      "name": "灵草",
+      "salePrice": 2,
+      "category": "草药"
+    },
+    "cloud_flower": {
+      "name": "云花",
+      "salePrice": 5,
+      "category": "草药"
+    },
+    "spirit_grass_seed": {
+      "name": "灵草种",
+      "salePrice": 5,
+      "category": "种子"
+    },
+    "cloud_flower_seed": {
+      "name": "云花种",
+      "salePrice": 10,
+      "category": "种子"
+    },
+    "red_reishi_spore": {
+      "name": "赤芝孢",
+      "salePrice": 15,
+      "category": "种子"
+    },
+    "nineleaf_ginseng_seed": {
+      "name": "九叶参种",
+      "salePrice": 30,
+      "category": "种子"
+    },
+    "snow_lotus_seed": {
+      "name": "雪莲种",
+      "salePrice": 75,
+      "category": "种子"
+    },
+    "spirit_grain_seed": {
+      "name": "灵谷种",
+      "salePrice": 6,
+      "category": "种子"
+    },
+    "spirit_greens_seed": {
+      "name": "灵蔬种",
+      "salePrice": 14,
+      "category": "种子"
+    },
+    "spirit_mushroom_spore": {
+      "name": "灵菇孢",
+      "salePrice": 25,
+      "category": "种子"
+    },
+    "spirit_grain": {
+      "name": "灵谷",
+      "salePrice": 2,
+      "category": "食材"
+    },
+    "spirit_greens": {
+      "name": "灵蔬",
+      "salePrice": 7,
+      "category": "食材"
+    },
+    "spirit_mushroom": {
+      "name": "灵菇",
+      "salePrice": 16,
+      "category": "食材"
+    },
+    "quick_fertilizer": {
+      "name": "速生灵肥",
+      "salePrice": 3,
+      "category": "灵肥"
+    },
+    "rich_fertilizer": {
+      "name": "丰收灵肥",
+      "salePrice": 12,
+      "category": "灵肥"
+    },
+    "pest_powder": {
+      "name": "驱虫散",
+      "salePrice": 45,
+      "category": "灵肥"
+    },
+    "chicken_egg": {
+      "name": "鸡蛋",
+      "salePrice": 1,
+      "category": "食材"
+    },
+    "chicken_meat": {
+      "name": "鸡肉",
+      "salePrice": 1,
+      "category": "食材"
+    },
+    "goose_egg": {
+      "name": "鹅蛋",
+      "salePrice": 2,
+      "category": "食材"
+    },
+    "goose_meat": {
+      "name": "鹅肉",
+      "salePrice": 2,
+      "category": "食材"
+    },
+    "silkie_egg": {
+      "name": "乌鸡蛋",
+      "salePrice": 3,
+      "category": "食材"
+    },
+    "silkie_meat": {
+      "name": "乌鸡肉",
+      "salePrice": 3,
+      "category": "食材"
+    },
+    "pheasant_egg": {
+      "name": "锦鸡蛋",
+      "salePrice": 5,
+      "category": "食材"
+    },
+    "pheasant_meat": {
+      "name": "锦鸡肉",
+      "salePrice": 5,
+      "category": "食材"
+    },
+    "snowcock_egg": {
+      "name": "雪鸡蛋",
+      "salePrice": 8,
+      "category": "食材"
+    },
+    "snowcock_meat": {
+      "name": "雪鸡肉",
+      "salePrice": 8,
+      "category": "食材"
+    },
+    "sheep_milk": {
+      "name": "羊乳",
+      "salePrice": 1,
+      "category": "食材"
+    },
+    "sheep_meat": {
+      "name": "羊肉",
+      "salePrice": 1,
+      "category": "食材"
+    },
+    "cow_milk": {
+      "name": "牛乳",
+      "salePrice": 2,
+      "category": "食材"
+    },
+    "cow_meat": {
+      "name": "牛肉",
+      "salePrice": 2,
+      "category": "食材"
+    },
+    "camel_milk": {
+      "name": "驼乳",
+      "salePrice": 3,
+      "category": "食材"
+    },
+    "camel_meat": {
+      "name": "驼肉",
+      "salePrice": 3,
+      "category": "食材"
+    },
+    "deer_milk": {
+      "name": "鹿乳",
+      "salePrice": 5,
+      "category": "食材"
+    },
+    "deer_meat": {
+      "name": "鹿肉",
+      "salePrice": 5,
+      "category": "食材"
+    },
+    "yak_milk": {
+      "name": "牦乳",
+      "salePrice": 8,
+      "category": "食材"
+    },
+    "yak_meat": {
+      "name": "牦肉",
+      "salePrice": 8,
+      "category": "食材"
+    },
+    "manure": {
+      "name": "粪肥",
+      "salePrice": 1,
+      "category": "灵肥"
+    },
+    "crucian": {
+      "name": "灵鲫",
+      "salePrice": 2,
+      "category": "鱼类"
+    },
+    "spirit_carp": {
+      "name": "灵鲤",
+      "salePrice": 5,
+      "category": "鱼类"
+    },
+    "white_minnow": {
+      "name": "白条",
+      "salePrice": 2,
+      "category": "鱼类"
+    },
+    "green_shrimp": {
+      "name": "青虾",
+      "salePrice": 2,
+      "category": "鱼类"
+    },
+    "mandarin_fish": {
+      "name": "鳜鱼",
+      "salePrice": 5,
+      "category": "鱼类"
+    },
+    "yellow_catfish": {
+      "name": "黄颡",
+      "salePrice": 5,
+      "category": "鱼类"
+    },
+    "moon_catfish": {
+      "name": "月光鲶",
+      "salePrice": 9,
+      "category": "鱼类"
+    },
+    "jade_eel": {
+      "name": "青鳞鳗",
+      "salePrice": 9,
+      "category": "鱼类"
+    },
+    "pool_turtle": {
+      "name": "古潭鳖",
+      "salePrice": 20,
+      "category": "鱼类"
+    },
+    "wood_loach": {
+      "name": "木灵鳅",
+      "salePrice": 20,
+      "category": "鱼类"
+    },
+    "thunder_eel": {
+      "name": "雷纹鳗",
+      "salePrice": 45,
+      "category": "鱼类"
+    },
+    "snow_newt": {
+      "name": "雪鲵",
+      "salePrice": 45,
+      "category": "鱼类"
+    },
+    "rain_perch": {
+      "name": "听雨鲈",
+      "salePrice": 5,
+      "category": "鱼类"
+    },
+    "fog_catfish": {
+      "name": "雾隐鲶",
+      "salePrice": 20,
+      "category": "鱼类"
+    },
+    "snow_salmon": {
+      "name": "雪鳞鲑",
+      "salePrice": 45,
+      "category": "鱼类"
+    },
+    "moon_koi": {
+      "name": "月泉锦鲤",
+      "salePrice": 130,
+      "category": "鱼类"
+    },
+    "ancient_sturgeon": {
+      "name": "若木古鲟",
+      "salePrice": 400,
+      "category": "鱼类"
+    },
+    "kun_fry": {
+      "name": "云池鲲苗",
+      "salePrice": 1350,
+      "category": "鱼类"
+    },
+    "golden_toad": {
+      "name": "三足金蟾",
+      "salePrice": 130,
+      "category": "鱼类"
+    },
+    "hidden_jiao": {
+      "name": "若木潜蛟",
+      "salePrice": 400,
+      "category": "鱼类"
+    },
+    "dragon_carp": {
+      "name": "化龙鲤",
+      "salePrice": 1350,
+      "category": "鱼类"
+    },
+    "creek_barbel": {
+      "name": "溪石斑",
+      "salePrice": 5,
+      "category": "鱼类"
+    },
+    "redfin_chub": {
+      "name": "赤鳍马口",
+      "salePrice": 5,
+      "category": "鱼类"
+    },
+    "stone_crab": {
+      "name": "石蟹",
+      "salePrice": 5,
+      "category": "鱼类"
+    },
+    "flood_barb": {
+      "name": "涨水鲃",
+      "salePrice": 5,
+      "category": "鱼类"
+    },
+    "reed_bream": {
+      "name": "芦花鳊",
+      "salePrice": 9,
+      "category": "鱼类"
+    },
+    "snakehead": {
+      "name": "乌鳢",
+      "salePrice": 9,
+      "category": "鱼类"
+    },
+    "paddy_eel": {
+      "name": "黄鳝",
+      "salePrice": 9,
+      "category": "鱼类"
+    },
+    "mudskipper": {
+      "name": "弹涂鱼",
+      "salePrice": 9,
+      "category": "鱼类"
+    },
+    "lenok": {
+      "name": "细鳞鲑",
+      "salePrice": 20,
+      "category": "鱼类"
+    },
+    "taimen": {
+      "name": "哲罗鲑",
+      "salePrice": 20,
+      "category": "鱼类"
+    },
+    "rock_catfish": {
+      "name": "石爬鮡",
+      "salePrice": 20,
+      "category": "鱼类"
+    },
+    "thaw_icefish": {
+      "name": "融雪冰鱼",
+      "salePrice": 20,
+      "category": "鱼类"
+    },
+    "peach_jellyfish": {
+      "name": "桃花水母",
+      "salePrice": 100,
+      "category": "鱼类"
+    },
+    "mossback_turtle": {
+      "name": "绿毛龟",
+      "salePrice": 180,
+      "category": "鱼类"
+    },
+    "frost_dragonfish": {
+      "name": "冰魄龙鱼",
+      "salePrice": 400,
+      "category": "鱼类"
+    },
+    "bran_bait": {
+      "name": "糠饵",
+      "salePrice": 1,
+      "category": "鱼饵"
+    },
+    "shrimp_bait": {
+      "name": "虾饵",
+      "salePrice": 1,
+      "category": "鱼饵"
+    },
+    "meat_bait": {
+      "name": "肉饵",
+      "salePrice": 1,
+      "category": "鱼饵"
+    },
+    "fish_fry": {
+      "name": "鱼苗",
+      "salePrice": 1,
+      "category": "鱼类"
+    },
+    "beast_meat": {
+      "name": "兽肉",
+      "salePrice": 1,
+      "category": "战利品"
+    },
+    "hard_beast_meat": {
+      "name": "坚兽肉",
+      "salePrice": 2,
+      "category": "战利品"
+    },
+    "spirit_beast_meat": {
+      "name": "灵兽肉",
+      "salePrice": 3,
+      "category": "战利品"
+    },
+    "ancient_beast_meat": {
+      "name": "古兽肉",
+      "salePrice": 5,
+      "category": "战利品"
+    },
+    "cloud_beast_meat": {
+      "name": "云兽肉",
+      "salePrice": 8,
+      "category": "战利品"
+    },
+    "primal_beast_meat": {
+      "name": "荒兽肉",
+      "salePrice": 12,
+      "category": "战利品"
+    },
+    "bronze_sickle": {
+      "name": "青铜药镰",
+      "salePrice": 27,
+      "category": "工具"
+    },
+    "bronze_rod": {
+      "name": "青铜钓竿",
+      "salePrice": 27,
+      "category": "工具"
+    },
+    "iron_sickle": {
+      "name": "铁药镰",
+      "salePrice": 43,
+      "category": "工具"
+    },
+    "iron_rod": {
+      "name": "铁钓竿",
+      "salePrice": 43,
+      "category": "工具"
+    },
+    "grilled_crucian": {
+      "name": "烤灵鲫",
+      "salePrice": 6,
+      "category": "灵膳"
+    },
+    "spirit_carp_soup": {
+      "name": "灵鲤汤",
+      "salePrice": 21,
+      "category": "灵膳"
+    },
+    "bone_crucian_broth": {
+      "name": "骨汤灵鲫",
+      "salePrice": 6,
+      "category": "灵膳"
+    },
+    "hardbone_carp_soup": {
+      "name": "硬骨灵鲤汤",
+      "salePrice": 18,
+      "category": "灵膳"
+    },
+    "spiritbone_trout_stew": {
+      "name": "灵骨银鳟羹",
+      "salePrice": 30,
+      "category": "灵膳"
+    },
+    "ancientbone_inkscale_stew": {
+      "name": "古骨墨鳞羹",
+      "salePrice": 50,
+      "category": "灵膳"
+    },
+    "grass_carp_congee": {
+      "name": "灵草鲤鱼粥",
+      "salePrice": 18,
+      "category": "灵膳"
+    },
+    "cloud_trout_congee": {
+      "name": "云花银鳟粥",
+      "salePrice": 32,
+      "category": "灵膳"
+    },
+    "reishi_inkscale_congee": {
+      "name": "赤芝墨鳞粥",
+      "salePrice": 52,
+      "category": "灵膳"
+    },
+    "cloudbone_cloudscale_stew": {
+      "name": "云骨云鳞羹",
+      "salePrice": 95,
+      "category": "灵膳"
+    },
+    "lotus_cloudscale_congee": {
+      "name": "雪莲云鳞粥",
+      "salePrice": 175,
+      "category": "灵膳"
+    },
+    "grass_braised_meat": {
+      "name": "灵草炖兽肉",
+      "salePrice": 6,
+      "category": "灵膳"
+    },
+    "cloud_hard_meat_soup": {
+      "name": "云花坚肉羹",
+      "salePrice": 15,
+      "category": "灵膳"
+    },
+    "reishi_spirit_meat_pot": {
+      "name": "赤芝灵肉煲",
+      "salePrice": 23,
+      "category": "灵膳"
+    },
+    "ginseng_ancient_meat_stew": {
+      "name": "参炖古兽肉",
+      "salePrice": 34,
+      "category": "灵膳"
+    },
+    "lotus_cloud_meat_soup": {
+      "name": "雪莲云肉羹",
+      "salePrice": 70,
+      "category": "灵膳"
+    },
+    "taixu_primal_meat_soup": {
+      "name": "太虚芝荒肉羹",
+      "salePrice": 140,
+      "category": "灵膳"
+    },
+    "crispy_white_minnow": {
+      "name": "酥炸白条",
+      "salePrice": 12,
+      "category": "灵膳"
+    },
+    "salt_pepper_shrimp": {
+      "name": "椒盐青虾",
+      "salePrice": 12,
+      "category": "灵膳"
+    },
+    "beggars_chicken": {
+      "name": "叫花鸡",
+      "salePrice": 12,
+      "category": "灵膳"
+    },
+    "hand_pulled_mutton": {
+      "name": "手抓羊肉",
+      "salePrice": 12,
+      "category": "灵膳"
+    },
+    "squirrel_mandarin_fish": {
+      "name": "松鼠鳜鱼",
+      "salePrice": 42,
+      "category": "灵膳"
+    },
+    "sour_soup_catfish": {
+      "name": "酸汤黄颡",
+      "salePrice": 36,
+      "category": "灵膳"
+    },
+    "steamed_rain_perch": {
+      "name": "清蒸雨鲈",
+      "salePrice": 36,
+      "category": "灵膳"
+    },
+    "greens_beef_broth": {
+      "name": "灵蔬牛肉羹",
+      "salePrice": 36,
+      "category": "灵膳"
+    },
+    "roast_goose": {
+      "name": "烧鹅",
+      "salePrice": 30,
+      "category": "灵膳"
+    },
+    "braised_moon_catfish": {
+      "name": "红烧月光鲶",
+      "salePrice": 60,
+      "category": "灵膳"
+    },
+    "charcoal_jade_eel": {
+      "name": "炭烤青鳞鳗",
+      "salePrice": 70,
+      "category": "灵膳"
+    },
+    "camel_mushroom_broth": {
+      "name": "驼峰灵菇羹",
+      "salePrice": 64,
+      "category": "灵膳"
+    },
+    "silkie_mushroom_stew": {
+      "name": "乌鸡炖灵菇",
+      "salePrice": 46,
+      "category": "灵膳"
+    },
+    "turtle_and_chicken": {
+      "name": "霸王别姬",
+      "salePrice": 104,
+      "category": "灵膳"
+    },
+    "fog_catfish_pot": {
+      "name": "雾隐鲶锅子",
+      "salePrice": 100,
+      "category": "灵膳"
+    },
+    "loach_in_mushroom": {
+      "name": "灵鳅钻菇",
+      "salePrice": 110,
+      "category": "灵膳"
+    },
+    "pheasant_egg_custard": {
+      "name": "锦鸡蛋羹",
+      "salePrice": 68,
+      "category": "灵膳"
+    },
+    "seared_venison": {
+      "name": "炙鹿脯",
+      "salePrice": 100,
+      "category": "灵膳"
+    },
+    "thunderfire_eel": {
+      "name": "雷火烤鳗",
+      "salePrice": 190,
+      "category": "灵膳"
+    },
+    "lotus_salmon_congee": {
+      "name": "雪莲雪鲑粥",
+      "salePrice": 350,
+      "category": "灵膳"
+    },
+    "snow_newt_broth": {
+      "name": "雪鲵羹",
+      "salePrice": 240,
+      "category": "灵膳"
+    },
+    "lotus_snowcock_stew": {
+      "name": "雪莲炖雪鸡",
+      "salePrice": 350,
+      "category": "灵膳"
+    },
+    "yak_hotpot": {
+      "name": "牦肉锅子",
+      "salePrice": 140,
+      "category": "灵膳"
+    },
+    "koi_scale_broth": {
+      "name": "锦鳞羹",
+      "salePrice": 171,
+      "category": "灵膳"
+    },
+    "golden_toad_feast": {
+      "name": "金蟾献瑞",
+      "salePrice": 171,
+      "category": "灵膳"
+    },
+    "ancient_pool_sashimi": {
+      "name": "古潭鲜脍",
+      "salePrice": 260,
+      "category": "灵膳"
+    },
+    "jiao_dragon_broth": {
+      "name": "蛟龙羹",
+      "salePrice": 260,
+      "category": "灵膳"
+    },
+    "kunpeng_feast": {
+      "name": "鲲鹏宴",
+      "salePrice": 439,
+      "category": "灵膳"
+    },
+    "dragon_rise_feast": {
+      "name": "化龙宴",
+      "salePrice": 439,
+      "category": "灵膳"
+    },
+    "meridian_pill": {
+      "name": "洗经丹",
+      "salePrice": 300,
+      "category": "丹药"
+    },
+    "marrow_pill": {
+      "name": "洗髓丹",
+      "salePrice": 2500,
+      "category": "丹药"
+    },
+    "pill_residue": {
+      "name": "丹渣",
+      "salePrice": 4,
+      "category": "灵肥"
+    },
+    "qi_pill": {
+      "name": "聚气丹",
+      "salePrice": 10,
+      "category": "丹药"
+    },
+    "qi_advancement_pill": {
+      "name": "炼气晋阶丹",
+      "salePrice": 20,
+      "category": "丹药"
+    },
+    "qi_advancement_pill_degraded": {
+      "name": "炼气晋阶劣丹",
+      "salePrice": 10,
+      "category": "丹药"
+    },
+    "qi_pill_degraded": {
+      "name": "聚气劣丹",
+      "salePrice": 5,
+      "category": "丹药"
+    },
+    "essence_pill": {
+      "name": "养元丹",
+      "salePrice": 27,
+      "category": "丹药"
+    },
+    "zhuji_advancement_pill": {
+      "name": "筑基晋阶丹",
+      "salePrice": 60,
+      "category": "丹药"
+    },
+    "zhuji_advancement_pill_degraded": {
+      "name": "筑基晋阶劣丹",
+      "salePrice": 30,
+      "category": "丹药"
+    },
+    "foundation_pill": {
+      "name": "筑基丹",
+      "salePrice": 400,
+      "category": "丹药"
+    },
+    "essence_pill_degraded": {
+      "name": "养元劣丹",
+      "salePrice": 13,
+      "category": "丹药"
+    },
+    "ningyuan_pill": {
+      "name": "凝元丹",
+      "salePrice": 93,
+      "category": "丹药"
+    },
+    "ningyuan_pill_degraded": {
+      "name": "凝元劣丹",
+      "salePrice": 47,
+      "category": "丹药"
+    },
+    "jindan_advancement_pill": {
+      "name": "金丹晋阶丹",
+      "salePrice": 232,
+      "category": "丹药"
+    },
+    "jindan_advancement_pill_degraded": {
+      "name": "金丹晋阶劣丹",
+      "salePrice": 116,
+      "category": "丹药"
+    },
+    "golden_core_pill": {
+      "name": "金液还丹",
+      "salePrice": 1200,
+      "category": "丹药"
+    }
+  }
+}

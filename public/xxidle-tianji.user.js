@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.6
+// @version      0.8.9
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -18,6 +18,8 @@
 // @grant        GM_setValue
 // @grant        GM_addValueChangeListener
 // @grant        GM_notification
+// @grant        GM_xmlhttpRequest
+// @connect      xxidle-tianji.pages.dev
 // @noframes
 // ==/UserScript==
 
@@ -28,7 +30,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.6';
+  const SCRIPT_VERSION = '0.8.9';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const gmGet = typeof GM_getValue === 'function' ? GM_getValue : null;
@@ -2229,6 +2231,194 @@
     chatInitialized = true;
   }
 
+  // ── Warehouse price sort ─────────────────────────────────────
+  const VAULT_QUALITY_RANK = { ordinary: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4 };
+  const VAULT_ITEM_PRICES = {"crucian_whisk":23,"carp_whisk":52,"trout_whisk":107,"inkscale_whisk":220,"cloud_scale_whisk":480,"dragon_fish_whisk":1050,"grass_fan":23,"cloud_fan":52,"reishi_fan":107,"ginseng_fan":220,"snow_lotus_fan":480,"lingzhi_fan":1050,"copper_seal":23,"iron_seal":52,"darkiron_seal":107,"purple_gold_seal":220,"geng_gold_seal":480,"xuanming_seal":1050,"bronze_crown":27,"iron_crown":53,"darkiron_crown":108,"purple_gold_crown":212,"geng_gold_crown":511,"xuanming_crown":1120,"bronze_greaves":25,"iron_greaves":55,"darkiron_greaves":110,"purple_gold_greaves":225,"geng_gold_greaves":500,"xuanming_greaves":1100,"beast_hide_boots":20,"hard_hide_boots":45,"spirit_hide_boots":90,"ancient_hide_boots":180,"cloud_hide_boots":400,"primal_hide_boots":880,"metal_essence":12,"wood_essence":12,"water_essence":12,"fire_essence":12,"earth_essence":12,"beast_hide":1,"hard_beast_hide":2,"spirit_beast_hide":3,"ancient_beast_hide":5,"cloud_beast_hide":8,"primal_beast_hide":12,"jade_slip_shard":8,"talisman_paper":2,"earth_talisman":7,"wood_talisman":7,"metal_talisman":7,"water_talisman":7,"fire_talisman":7,"heartwood_marrow":300,"magma_crystal":300,"frost_pearl":300,"xuan_technique_page":1,"stele_shard":150,"stele_core":1,"golden_plume":150,"roc_heart":1,"stele_guard":942,"stele_greaves":829,"stele_pendant":632,"plume_crown":707,"plume_boots":572,"wood_spirit_heart":1,"toad_fire_pellet":1,"imp_king_soul":1,"xuan_beast_core":1,"ancient_crown":1532,"heartwood_pendant":1457,"toadscale_guard":1602,"magma_greaves":1489,"frost_soul_boots":1397,"imp_king_cloak":1602,"xuan_beast_sword":1600,"xuan_beast_staff":1500,"xuan_beast_whisk":1450,"xuan_beast_fan":1450,"xuan_beast_seal":1500,"cloud_thunder_horn":450,"thunder_qilin_soul":1,"qilin_horn_crown":2482,"thunder_qilin_pendant":2288,"abyss_scale":450,"jiao_pearl":1,"jiao_scale_guard":2680,"tide_step_boots":2380,"thunder_ward_bead":1964,"realm_shard":20,"realm_pass_beiling":200,"boss_shard":15,"boss_pass_1":60,"boss_pass_2":100,"boss_pass_3":150,"cave_crystal":400,"unid_gear_0":15,"unid_gear_1":35,"unid_gear_2":80,"unid_gear_3":180,"unid_gear_4":400,"unid_gear_5":900,"appraisal_talisman":30,"jade_bag":1,"card_voucher_basic":1,"fortune_incense":1,"star_lock_talisman":1,"nascent_essence":1,"yangying_pill":209,"yangying_pill_degraded":105,"yuanying_advancement_pill":522,"yuanying_advancement_pill_degraded":261,"nascent_soul_pill":1420,"return_talisman":12,"swift_talisman_1":20,"blink_talisman":32,"swift_talisman_2":40,"light_step_dish_1":26,"light_step_dish_2":115,"qi_nurture_custard":22,"qi_nurture_congee":42,"qi_nurture_broth":85,"shanjun_claw":45,"shanjun_core":1,"jade_fang":50,"python_core":1,"crimson_fur":60,"ape_core":1,"fusang_twig":450,"fusang_heart":1,"flame_dragon_scale":450,"flame_dragon_core":1,"kunyue_slab":450,"kunyue_core":1,"chuxuan_core":1,"beiling_core":1,"jiuxiao_core":1,"cangyuan_core":1,"shanjun_guard":218,"shanjun_greaves":196,"jade_python_crown":230,"jade_python_boots":198,"crimson_ape_pendant":278,"chuxuan_sword":350,"chuxuan_staff":300,"chuxuan_whisk":270,"chuxuan_fan":270,"chuxuan_seal":300,"beiling_sword":940,"beiling_staff":840,"beiling_whisk":790,"beiling_fan":790,"beiling_seal":840,"yunlei_greaves":2450,"fusang_guard":2780,"fusang_boots":2320,"jiuxiao_sword":2680,"jiuxiao_staff":2400,"jiuxiao_whisk":2260,"jiuxiao_fan":2260,"jiuxiao_seal":2400,"flame_dragon_crown":2520,"flame_dragon_greaves":2450,"kunyue_pendant":2340,"kunyue_guard":2700,"cangyuan_sword":2700,"cangyuan_staff":2420,"cangyuan_whisk":2280,"cangyuan_fan":2280,"cangyuan_seal":2420,"unid_boss_shanjun":55,"unid_boss_python":55,"unid_boss_ape":110,"unid_boss_stele":240,"unid_boss_roc":240,"unid_boss_heartwood":280,"unid_boss_toad":280,"unid_boss_impking":280,"unid_boss_qilin":520,"unid_boss_fusang":520,"unid_boss_jiao":580,"unid_boss_flame_dragon":580,"unid_boss_kunyue":580,"ice_lord_crystal":650,"ice_lord_heart":1,"inscription_remnant":1,"ice_lord_guard":5800,"ice_lord_greaves":5200,"ice_lord_pendant":5000,"unid_boss_ice_lord":780,"jianmu_king_pith":650,"jianmu_king_heart":1,"xuanjian_core":1,"jianmu_king_crown":5200,"jianmu_king_boots":4400,"xuanjian_sword":5400,"xuanjian_staff":4700,"xuanjian_whisk":4400,"xuanjian_fan":4400,"xuanjian_seal":4700,"unid_boss_jianmu_king":780,"golden_peng_plume":700,"golden_peng_heart":1,"stone_ancestor_marrow":700,"stone_ancestor_heart":1,"xianyue_core":1,"golden_peng_crown":5600,"golden_peng_boots":4750,"stone_ancestor_guard":6260,"stone_ancestor_greaves":5620,"stone_ancestor_pendant":5400,"xianyue_sword":5830,"xianyue_staff":5080,"xianyue_whisk":4750,"xianyue_fan":4750,"xianyue_seal":5080,"unid_boss_golden_peng":840,"unid_boss_stone_ancestor":840,"flame_phoenix_plume":750,"flame_phoenix_heart":1,"taixu_jiao_scale":750,"taixu_jiao_heart":1,"lixu_core":1,"flame_phoenix_crown":6030,"flame_phoenix_boots":5100,"taixu_jiao_guard":6730,"taixu_jiao_greaves":6030,"taixu_jiao_pendant":5800,"lixu_sword":6260,"lixu_staff":5450,"lixu_whisk":5100,"lixu_fan":5100,"lixu_seal":5450,"unid_boss_flame_phoenix":900,"unid_boss_taixu_jiao":900,"ward_talisman":1,"pest_talisman":62,"rain_talisman":62,"frost_talisman":62,"quench_sand":28,"steel_sand":39,"dark_crystal_sand":63,"purple_gold_sand":110,"geng_gold_sand":200,"bronze_salve":18,"iron_salve":31,"darkiron_salve":62,"purple_gold_salve":130,"geng_gold_salve":288,"spirit_beast_bone":3,"purple_gold_ore":20,"ancient_sandalwood":20,"nineleaf_ginseng":20,"inkscale_fish":20,"purple_gold_ingot":64,"geng_gold_ore":45,"thunderstruck_wood":45,"snow_lotus":45,"cloud_scale_fish":45,"geng_gold_ingot":171,"geng_gold_pickaxe":426,"geng_gold_axe":426,"geng_gold_sickle":426,"geng_gold_rod":426,"geng_gold_spell_sword":667,"thunder_wood_staff":400,"geng_gold_guard":753,"cloud_bone_charm":308,"xuanming_ore":95,"jianmu_wood":95,"taixu_lingzhi":95,"xuanming_dragon_fish":95,"xuanming_ingot":365,"xuanming_sand":420,"xuanming_salve":612,"xuanming_pickaxe":910,"xuanming_axe":910,"xuanming_sickle":910,"xuanming_rod":910,"xuanming_spell_sword":1460,"jianmu_staff":880,"xuanming_guard":1650,"primal_bone_charm":680,"primal_beast_bone":12,"purple_gold_pickaxe":163,"purple_gold_axe":163,"purple_gold_sickle":163,"purple_gold_rod":163,"purple_gold_spell_sword":273,"sandalwood_spirit_staff":176,"purple_gold_guard":282,"ancient_bone_charm":137,"red_reishi_health_pill":53,"red_reishi_health_pill_degraded":27,"red_reishi_mana_pill":53,"red_reishi_mana_pill_degraded":27,"foundation_health_pill":33,"foundation_health_pill_degraded":17,"spirit_gathering_pill":31,"spirit_gathering_pill_degraded":16,"golden_core_health_pill":73,"golden_core_health_pill_degraded":37,"golden_core_mana_pill":70,"golden_core_mana_pill_degraded":35,"ginseng_inkscale_soup":55,"cloud_fish_lotus_soup":120,"cloud_beast_bone":8,"ancient_beast_bone":5,"darkiron_spell_sword":142,"bamboo_spirit_staff":92,"darkiron_guard":141,"spirit_bone_charm":72,"hard_beast_bone":2,"iron_spell_sword":69,"birch_spirit_staff":47,"iron_guard":66,"hard_bone_charm":36,"beast_bone":1,"beast_bone_charm":18,"health_pill":10,"health_pill_degraded":5,"mana_pill":10,"mana_pill_degraded":5,"bronze_spell_sword":36,"wood_spirit_staff":19,"bronze_guard":33,"wood_charm":16,"darkiron_ore":9,"bamboo":9,"red_reishi":9,"silver_trout":9,"darkiron_ingot":32,"darkiron_pickaxe":82,"darkiron_axe":82,"darkiron_sickle":82,"darkiron_rod":82,"reishi_trout_soup":35,"copper_ore":2,"tin_ore":3,"iron_ore":5,"cinnabar":12,"grass_silk":6,"cloud_silk":15,"reishi_silk":27,"ginseng_silk":60,"lotus_silk":135,"lingzhi_silk":285,"sword_whetstone":100,"qiankun_pouch_1":116,"qiankun_pouch_2":214,"qiankun_pouch_3":342,"qiankun_pouch_4":688,"qiankun_pouch_5":1462,"qiankun_pouch_6":2994,"stump_stool":24,"potted_pine":28,"cloud_flower_planter":90,"silk_screen":140,"bamboo_lantern":153,"sandalwood_desk":380,"snow_lotus_vat":540,"bronze_lamp":60,"iron_censer":120,"darkiron_cauldron":256,"purple_gold_crane":384,"geng_gold_chimes":864,"bronze_ingot":10,"bronze_pickaxe":25,"pine_log":2,"birch_log":5,"bronze_axe":27,"iron_ingot":15,"sect_token":300,"iron_pickaxe":40,"iron_axe":43,"spirit_grass":2,"cloud_flower":5,"spirit_grass_seed":5,"cloud_flower_seed":10,"red_reishi_spore":15,"nineleaf_ginseng_seed":30,"snow_lotus_seed":75,"spirit_grain_seed":6,"spirit_greens_seed":14,"spirit_mushroom_spore":25,"spirit_grain":2,"spirit_greens":7,"spirit_mushroom":16,"quick_fertilizer":3,"rich_fertilizer":12,"pest_powder":45,"chicken_egg":1,"chicken_meat":1,"goose_egg":2,"goose_meat":2,"silkie_egg":3,"silkie_meat":3,"pheasant_egg":5,"pheasant_meat":5,"snowcock_egg":8,"snowcock_meat":8,"sheep_milk":1,"sheep_meat":1,"cow_milk":2,"cow_meat":2,"camel_milk":3,"camel_meat":3,"deer_milk":5,"deer_meat":5,"yak_milk":8,"yak_meat":8,"manure":1,"crucian":2,"spirit_carp":5,"white_minnow":2,"green_shrimp":2,"mandarin_fish":5,"yellow_catfish":5,"moon_catfish":9,"jade_eel":9,"pool_turtle":20,"wood_loach":20,"thunder_eel":45,"snow_newt":45,"rain_perch":5,"fog_catfish":20,"snow_salmon":45,"moon_koi":130,"ancient_sturgeon":400,"kun_fry":1350,"golden_toad":130,"hidden_jiao":400,"dragon_carp":1350,"creek_barbel":5,"redfin_chub":5,"stone_crab":5,"flood_barb":5,"reed_bream":9,"snakehead":9,"paddy_eel":9,"mudskipper":9,"lenok":20,"taimen":20,"rock_catfish":20,"thaw_icefish":20,"peach_jellyfish":100,"mossback_turtle":180,"frost_dragonfish":400,"bran_bait":1,"shrimp_bait":1,"meat_bait":1,"fish_fry":1,"beast_meat":1,"hard_beast_meat":2,"spirit_beast_meat":3,"ancient_beast_meat":5,"cloud_beast_meat":8,"primal_beast_meat":12,"bronze_sickle":27,"bronze_rod":27,"iron_sickle":43,"iron_rod":43,"grilled_crucian":6,"spirit_carp_soup":21,"bone_crucian_broth":6,"hardbone_carp_soup":18,"spiritbone_trout_stew":30,"ancientbone_inkscale_stew":50,"grass_carp_congee":18,"cloud_trout_congee":32,"reishi_inkscale_congee":52,"cloudbone_cloudscale_stew":95,"lotus_cloudscale_congee":175,"grass_braised_meat":6,"cloud_hard_meat_soup":15,"reishi_spirit_meat_pot":23,"ginseng_ancient_meat_stew":34,"lotus_cloud_meat_soup":70,"taixu_primal_meat_soup":140,"crispy_white_minnow":12,"salt_pepper_shrimp":12,"beggars_chicken":12,"hand_pulled_mutton":12,"squirrel_mandarin_fish":42,"sour_soup_catfish":36,"steamed_rain_perch":36,"greens_beef_broth":36,"roast_goose":30,"braised_moon_catfish":60,"charcoal_jade_eel":70,"camel_mushroom_broth":64,"silkie_mushroom_stew":46,"turtle_and_chicken":104,"fog_catfish_pot":100,"loach_in_mushroom":110,"pheasant_egg_custard":68,"seared_venison":100,"thunderfire_eel":190,"lotus_salmon_congee":350,"snow_newt_broth":240,"lotus_snowcock_stew":350,"yak_hotpot":140,"koi_scale_broth":171,"golden_toad_feast":171,"ancient_pool_sashimi":260,"jiao_dragon_broth":260,"kunpeng_feast":439,"dragon_rise_feast":439,"meridian_pill":300,"marrow_pill":2500,"pill_residue":4,"qi_pill":10,"qi_advancement_pill":20,"qi_advancement_pill_degraded":10,"qi_pill_degraded":5,"essence_pill":27,"zhuji_advancement_pill":60,"zhuji_advancement_pill_degraded":30,"foundation_pill":400,"essence_pill_degraded":13,"ningyuan_pill":93,"ningyuan_pill_degraded":47,"jindan_advancement_pill":232,"jindan_advancement_pill_degraded":116,"golden_core_pill":1200};
+  let vaultSortMode = 'none';
+  let vaultPrices = VAULT_ITEM_PRICES;
+  let vaultPricesFetched = false;
+  let vaultPricesLoading = false;
+  let vaultStyleReady = false;
+
+  function vaultEnsureStyle() {
+    if (vaultStyleReady) return;
+    const style = document.createElement('style');
+    style.id = 'tianji-vault-style';
+    style.textContent = [
+      '.tianji-vault-sort{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 12px;border-bottom:1px solid var(--line,#3a352a);font-size:12px;color:var(--muted,#a89880)}',
+      '.tianji-vault-sort .tianji-vault-label{margin-right:4px;color:var(--ink,#eedfbf)}',
+      '.tianji-vault-sort .btn.is-on{color:var(--gold,#d6b06b);border-color:var(--gold,#d6b06b);background:rgba(214,176,107,.12)}',
+      '.warehouse-window .vault-item{position:relative}',
+      '.tianji-vault-price{position:absolute;left:2px;top:2px;z-index:3;padding:0 3px;border-radius:3px;background:rgba(15,12,8,.8);color:var(--gold,#d6b06b);font-size:10px;line-height:14px;pointer-events:none;font-variant-numeric:tabular-nums}',
+    ].join('\n');
+    (document.head || document.documentElement).appendChild(style);
+    vaultStyleReady = true;
+  }
+
+  function vaultLoadPrices() {
+    if (vaultPricesFetched || vaultPricesLoading) return;
+    vaultPricesLoading = true;
+    const url = `${SITE_DEFAULT}item-prices.json`;
+    const apply = (text) => {
+      try {
+        const data = JSON.parse(text);
+        const fetched = data && data.items ? data.items : data;
+        if (fetched && typeof fetched === 'object') {
+          vaultPrices = { ...VAULT_ITEM_PRICES, ...fetched };
+        }
+      } catch (e) { /* ignore */ }
+      vaultPricesFetched = true;
+      vaultPricesLoading = false;
+    };
+    if (typeof GM_xmlhttpRequest === 'function') {
+      GM_xmlhttpRequest({
+        method: 'GET',
+        url,
+        onload: (response) => {
+          if (response.status === 200) apply(response.responseText);
+          else { vaultPricesLoading = false; vaultPricesFetched = true; }
+        },
+        onerror: () => { vaultPricesLoading = false; vaultPricesFetched = true; },
+      });
+    } else {
+      fetch(url).then((res) => (res.ok ? res.text() : '')).then(apply).catch(() => { vaultPricesLoading = false; vaultPricesFetched = true; });
+    }
+  }
+
+  function vaultBaseItemId(id) {
+    return id.split('~')[0].replace(/_q_[a-z]+$/, '');
+  }
+
+  function vaultQuantity(slot) {
+    const label = slot.getAttribute('aria-label') || '';
+    const match = label.match(/×\s*(\d+)/);
+    return match ? Math.max(1, Number(match[1]) || 1) : 1;
+  }
+
+  function vaultItemUnitPrice(slot, mode) {
+    const id = slot.getAttribute('data-item-id') || '';
+    if (!id) return 0;
+    const base = vaultBaseItemId(id);
+    if (mode === 'buyer' || mode === 'seller') {
+      const map = state.marketItems;
+      const row = map && (map.get(id) || map.get(base));
+      if (!row) return 0;
+      // buy = 卖方最低价（买入价）；sell = 买方最高价（卖出价）。
+      const value = mode === 'buyer' ? row.sell : row.buy;
+      return Number(value) || 0;
+    }
+    if (mode === 'merchant') {
+      const entry = vaultPrices && (vaultPrices[id] || vaultPrices[base]);
+      const sale = entry && typeof entry === 'object' ? Number(entry.salePrice) : Number(entry);
+      const quality = slot.getAttribute('data-item-quality') || 'ordinary';
+      const rank = VAULT_QUALITY_RANK[quality] || 0;
+      return (Number(sale) || 0) * (1 + rank * 0.1);
+    }
+    return 0;
+  }
+
+  function vaultItemTotal(slot, mode) {
+    return vaultItemUnitPrice(slot, mode) * vaultQuantity(slot);
+  }
+
+  function vaultFormatPrice(value) {
+    const number = Number(value) || 0;
+    if (number >= 100000000) return `${(number / 100000000).toFixed(1)}亿`;
+    if (number >= 10000) return `${(number / 10000).toFixed(1)}万`;
+    if (number >= 1000) return `${(number / 1000).toFixed(1)}k`;
+    return String(Math.round(number));
+  }
+
+  function vaultSetPriceLabel(slot, value, mode) {
+    let label = slot.querySelector('.tianji-vault-price');
+    if (mode === 'none') {
+      if (label) label.remove();
+      return;
+    }
+    if (!label) {
+      label = document.createElement('span');
+      label.className = 'tianji-vault-price';
+      slot.appendChild(label);
+    }
+    label.textContent = Number(value) > 0 ? vaultFormatPrice(value) : '—';
+  }
+
+  function vaultApplySort() {
+    const win = document.querySelector('.warehouse-window');
+    if (!win) return;
+    const mode = vaultSortMode;
+    win.querySelectorAll('.vault-shelf-row.is-grid').forEach((row) => {
+      const slots = Array.from(row.querySelectorAll('[data-item-id]'));
+      if (mode === 'none') {
+        slots.forEach((slot) => {
+          slot.style.order = '';
+          vaultSetPriceLabel(slot, 0, 'none');
+        });
+        return;
+      }
+      const entries = slots.map((slot, index) => ({ slot, index, price: vaultItemTotal(slot, mode) }));
+      entries.forEach((entry) => vaultSetPriceLabel(entry.slot, entry.price, mode));
+      entries.sort((a, b) => (b.price - a.price) || (a.index - b.index));
+      entries.forEach((entry, rank) => { entry.slot.style.order = String(rank); });
+    });
+  }
+
+  function vaultUpdateBar(bar) {
+    bar.querySelectorAll('[data-vault-sort]').forEach((button) => {
+      const active = button.getAttribute('data-vault-sort') === vaultSortMode;
+      button.classList.toggle('is-on', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  function vaultEnsureBar(win) {
+    if (!win) return;
+    const shelves = win.querySelector('.vault-shelves');
+    if (!shelves) return;
+    vaultEnsureStyle();
+    let bar = win.querySelector('.tianji-vault-sort');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.className = 'tianji-vault-sort';
+      const label = document.createElement('span');
+      label.className = 'tianji-vault-label';
+      label.textContent = '仓库排序（按总价）：';
+      bar.appendChild(label);
+      [
+        ['buyer', '买方最高价'],
+        ['seller', '卖方最低价'],
+        ['merchant', '商人收购价'],
+        ['none', '无'],
+      ].forEach(([mode, text]) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-small';
+        button.setAttribute('data-vault-sort', mode);
+        button.textContent = text;
+        button.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          vaultSortMode = mode;
+          vaultUpdateBar(bar);
+          vaultApplySort();
+        });
+        bar.appendChild(button);
+      });
+      bar.addEventListener('click', (event) => event.stopPropagation());
+      shelves.prepend(bar);
+    }
+    vaultUpdateBar(bar);
+    if (vaultSortMode !== 'none') vaultApplySort();
+  }
+
+  function vaultTick() {
+    const win = document.querySelector('.warehouse-window');
+    if (!win) return;
+    vaultLoadPrices();
+    vaultEnsureBar(win);
+    if (vaultSortMode !== 'none') vaultApplySort();
+  }
+
   function mount() {
     if (!document.documentElement.contains(host)) document.documentElement.appendChild(host);
   }
@@ -2263,6 +2453,8 @@
   setInterval(notifyCheckEvents, 2000);
   setInterval(checkCelebrations, 30000);
   setInterval(scanChat, 1000);
+  setInterval(vaultTick, 800);
+  vaultLoadPrices();
   setTimeout(() => void checkCelebrations(), 4000);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) etaRender();
