@@ -109,7 +109,7 @@ function requestSiteBridge(): Promise<{ snapshot: unknown; capturedAt?: number }
     const id = `site-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const detail = JSON.stringify({ source: 'tianji-site', action: 'read', id });
 
-    // 先让游戏页补一次 market view；否则 GM 里可能只有上次的示例/旧价格。
+    // 让游戏页打开一次坊市，用游戏客户端自己的请求刷新行情，避免脚本直发 market 包导致掉线。
     document.dispatchEvent(new CustomEvent('tianji-refresh-request', {
       detail: JSON.stringify({ source: 'tianji-site', id: `refresh-${id}` }),
     }));

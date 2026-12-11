@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.9
+// @version      0.8.14
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -30,7 +30,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.9';
+  const SCRIPT_VERSION = '0.8.14';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const gmGet = typeof GM_getValue === 'function' ? GM_getValue : null;
@@ -166,7 +166,6 @@
 
     if (data.t === 'welcome') {
       state.welcome = data;
-      setTimeout(() => requestMarket(true), 2000);
     }
     if (data.t === 'game' && data.save) state.save = data.save;
     if (data.t === 'game_patch' && data.set) {
@@ -289,28 +288,17 @@
   }
 
   function requestMarket(force) {
-    const ws = state.socket;
-    if (!ws || ws.readyState !== 1) return false;
-    if (!force && state.marketPending) return false;
-    if (!force && Date.now() - state.marketAt < 15000) return false;
-    try {
-      // watch:'open' 才会让服务器下发 market_summary（含 recent.median / 7 日成交价）。
-      ws.send(JSON.stringify({ t: 'market', req: state.reqId++, cmd: { c: 'view', watch: 'open' } }));
-      const wsForDetail = ws;
-      window.setTimeout(() => {
-        try {
-          if (wsForDetail.readyState === 1) {
-            wsForDetail.send(JSON.stringify({ t: 'market', req: state.reqId++, cmd: { c: 'view', offset: 0 } }));
-          }
-        } catch (e) {}
-      }, 250);
-      state.marketAt = Date.now();
-      state.marketPending = true;
-      window.setTimeout(() => { state.marketPending = false; }, 10000);
-      return true;
-    } catch (e) {
-      return false;
-    }
+    // 不要直接发 market 包：新版服务器会把这种非 UI 请求当成异常并断开 WebSocket。
+    // 改为打开游戏自己的「坊市」，让游戏客户端发送合法的 market view，脚本只负责捕获。
+    const open = document.querySelector('.market-window, .market-vault-window, [aria-label="坊市"]');
+    if (open) return true;
+    const button = Array.from(document.querySelectorAll('button')).find((item) => {
+      const title = item.getAttribute('title') || item.getAttribute('aria-label') || '';
+      return title === '坊市';
+    });
+    if (!button) return false;
+    button.click();
+    return true;
   }
 
   function marketGroups(input) {
@@ -2250,6 +2238,11 @@
       '.tianji-vault-sort .btn.is-on{color:var(--gold,#d6b06b);border-color:var(--gold,#d6b06b);background:rgba(214,176,107,.12)}',
       '.warehouse-window .vault-item{position:relative}',
       '.tianji-vault-price{position:absolute;left:2px;top:2px;z-index:3;padding:0 3px;border-radius:3px;background:rgba(15,12,8,.8);color:var(--gold,#d6b06b);font-size:10px;line-height:14px;pointer-events:none;font-variant-numeric:tabular-nums}',
+      '.tianji-vault-price.is-merchant-better{color:#ffd98a}',
+      '.vault-item.tianji-vault-merchant-better{outline:1px solid rgba(214,176,107,.55);outline-offset:-1px}',
+      '.tianji-vault-merchant-badge{position:absolute;right:2px;top:2px;z-index:4;width:14px;height:14px;line-height:14px;text-align:center;border-radius:3px;background:var(--gold,#d6b06b);color:#1a140c;font-size:10px;pointer-events:none}',
+      '.vault-shelf-head .tianji-vault-reminder{margin-left:6px;padding:1px 6px;border:1px solid rgba(214,176,107,.45);border-radius:4px;color:var(--gold,#d6b06b);font-size:11px;line-height:16px;white-space:nowrap}',
+      '.tianji-tooltip-market{margin-top:2px;color:var(--gold,#d6b06b);font-size:12px;line-height:1.5;white-space:pre-line}',
     ].join('\n');
     (document.head || document.documentElement).appendChild(style);
     vaultStyleReady = true;
@@ -2329,6 +2322,114 @@
     return String(Math.round(number));
   }
 
+  function vaultMarketTax() {
+    const tax = state.marketTaxPercent;
+    if (typeof tax !== 'number' || !Number.isFinite(tax)) return 5;
+    return Math.max(0, Math.min(50, tax));
+  }
+
+  let vaultHoverItemId = '';
+  document.addEventListener('mouseover', (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const slot = target && target.closest('[data-item-id]');
+    if (slot) vaultHoverItemId = slot.getAttribute('data-item-id') || '';
+  }, true);
+
+  function vaultMarketLine(itemId) {
+    if (!itemId) return '暂无行情';
+    const base = vaultBaseItemId(itemId);
+    const map = state.marketItems;
+    const row = map && (map.get(itemId) || map.get(base));
+    if (!row) return '暂无行情';
+    const tax = vaultMarketTax();
+    const parts = [];
+    if (Number(row.sell) > 0) {
+      const net = Number(row.sell) * (1 - tax / 100);
+      parts.push(`买方最高 ${vaultFormatPrice(row.sell)}${tax > 0 ? `（税后 ${vaultFormatPrice(net)}）` : ''}`);
+    }
+    if (Number(row.buy) > 0) parts.push(`卖方最低 ${vaultFormatPrice(row.buy)}`);
+    return parts.length ? parts.join('\n') : '暂无行情';
+  }
+
+  function vaultTooltipTick() {
+    if (!vaultHoverItemId) return;
+    const candidates = Array.from(document.querySelectorAll('p,div,span,li,dt,dd')).filter((el) => {
+      const text = el.textContent || '';
+      return /商人收购/.test(text) && /灵石/.test(text) && text.length < 300;
+    });
+    if (!candidates.length) return;
+    candidates.sort((a, b) => (a.textContent || '').length - (b.textContent || '').length);
+    const line = candidates[0];
+    const host = line.parentElement;
+    if (!host) return;
+    let market = host.querySelector('.tianji-tooltip-market');
+    if (!market) {
+      market = document.createElement('div');
+      market.className = 'tianji-tooltip-market';
+      line.after(market);
+    }
+    const text = vaultMarketLine(vaultHoverItemId);
+    if (market.textContent !== text) market.textContent = text;
+  }
+
+  function vaultMerchantCompare(slot, tax) {
+    const id = slot.getAttribute('data-item-id') || '';
+    if (!id) return null;
+    const base = vaultBaseItemId(id);
+    const map = state.marketItems;
+    const row = map && (map.get(id) || map.get(base));
+    const bid = row ? Number(row.sell) || 0 : 0;
+    const merchant = vaultItemUnitPrice(slot, 'merchant');
+    const qty = vaultQuantity(slot);
+    const net = bid * (1 - tax / 100);
+    const better = bid > 0 && merchant > 0 && net <= merchant;
+    return {
+      bid,
+      net,
+      merchant,
+      qty,
+      better,
+      gain: better ? (merchant - net) * qty : 0,
+    };
+  }
+
+  function vaultSetMerchantBadge(slot, compare) {
+    let badge = slot.querySelector('.tianji-vault-merchant-badge');
+    const label = slot.querySelector('.tianji-vault-price');
+    const better = !!(compare && compare.better);
+    slot.classList.toggle('tianji-vault-merchant-better', better);
+    if (label) label.classList.toggle('is-merchant-better', better);
+    if (!better) {
+      if (badge) badge.remove();
+      return;
+    }
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'tianji-vault-merchant-badge';
+      badge.textContent = '商';
+      slot.appendChild(badge);
+    }
+    badge.title = `商人 ${vaultFormatPrice(compare.merchant)} / 市场净 ${vaultFormatPrice(compare.net)}`;
+  }
+
+  function vaultUpdateSectionReminder(shelf, mode, count, gain) {
+    let chip = shelf.querySelector('.tianji-vault-reminder');
+    if (mode !== 'buyer' || !count) {
+      if (chip) chip.remove();
+      return;
+    }
+    if (!chip) {
+      chip = document.createElement('span');
+      chip.className = 'tianji-vault-reminder';
+      const countEl = shelf.querySelector('.vault-shelf-count');
+      const head = shelf.querySelector('.vault-shelf-head');
+      if (countEl) countEl.after(chip);
+      else if (head) head.appendChild(chip);
+    }
+    chip.textContent = `${count} 件商人更优 · 多赚 ${vaultFormatPrice(gain)}`;
+    chip.title = '市场净价按税率折算后不高于商人收购价';
+  }
+
   function vaultSetPriceLabel(slot, value, mode) {
     let label = slot.querySelector('.tianji-vault-price');
     if (mode === 'none') {
@@ -2347,19 +2448,38 @@
     const win = document.querySelector('.warehouse-window');
     if (!win) return;
     const mode = vaultSortMode;
-    win.querySelectorAll('.vault-shelf-row.is-grid').forEach((row) => {
-      const slots = Array.from(row.querySelectorAll('[data-item-id]'));
+    const tax = vaultMarketTax();
+    win.querySelectorAll('.vault-shelf').forEach((shelf) => {
+      const slots = Array.from(shelf.querySelectorAll('[data-item-id]'));
       if (mode === 'none') {
         slots.forEach((slot) => {
           slot.style.order = '';
           vaultSetPriceLabel(slot, 0, 'none');
+          vaultSetMerchantBadge(slot, null);
         });
+        vaultUpdateSectionReminder(shelf, 'none', 0, 0);
         return;
       }
       const entries = slots.map((slot, index) => ({ slot, index, price: vaultItemTotal(slot, mode) }));
       entries.forEach((entry) => vaultSetPriceLabel(entry.slot, entry.price, mode));
       entries.sort((a, b) => (b.price - a.price) || (a.index - b.index));
       entries.forEach((entry, rank) => { entry.slot.style.order = String(rank); });
+      if (mode === 'buyer') {
+        let count = 0;
+        let gain = 0;
+        slots.forEach((slot) => {
+          const compare = vaultMerchantCompare(slot, tax);
+          if (compare && compare.better) {
+            count += 1;
+            gain += compare.gain;
+          }
+          vaultSetMerchantBadge(slot, compare);
+        });
+        vaultUpdateSectionReminder(shelf, mode, count, gain);
+      } else {
+        slots.forEach((slot) => vaultSetMerchantBadge(slot, null));
+        vaultUpdateSectionReminder(shelf, mode, 0, 0);
+      }
     });
   }
 
@@ -2454,6 +2574,7 @@
   setInterval(checkCelebrations, 30000);
   setInterval(scanChat, 1000);
   setInterval(vaultTick, 800);
+  setInterval(vaultTooltipTick, 400);
   vaultLoadPrices();
   setTimeout(() => void checkCelebrations(), 4000);
   document.addEventListener('visibilitychange', () => {
