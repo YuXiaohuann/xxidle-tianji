@@ -169,44 +169,38 @@ export const REAL_TASKS: GatherTask[] = (gameData.works as unknown as RawWork[])
   })
   .filter((task) => task.outputs.length > 0);
 
-/** 洞府种植/饲养：来自游戏灵田/栏舍的基础周期，产出按实际物品 ID。 */
+interface RawFarm {
+  id: string;
+  kind: string;
+  seed: string;
+  price: number;
+  level: number;
+  growMs: number;
+  yield: number;
+  xpPerHour: number;
+  gatherWork?: string | null;
+  island?: boolean;
+}
+
+const REAL_FARM_TASKS: GatherTask[] = (gameData.farms as unknown as RawFarm[]).map((farm) => {
+  const item = REAL_ITEMS.find((entry) => entry.id === farm.id);
+  return {
+    id: `farm_${farm.id}`,
+    name: `种植${item?.name ?? farm.id}`,
+    skill: 'farming',
+    kind: 'farm',
+    level: farm.level,
+    time: Math.max(1, Math.round(farm.growMs / 1000)),
+    xp: Math.max(1, Math.round((farm.xpPerHour * farm.growMs) / 3600000)),
+    location: farm.island ? '海岛灵田' : '洞府灵田',
+    outputs: [{ itemId: farm.id, min: farm.yield, max: farm.yield }],
+    note: '来自客户端灵田数据；按一茬成熟时间和基础产出估算。',
+  };
+});
+
+/** 洞府种植/饲养：灵田来自客户端 farms 数据，栏舍沿用基础周期。 */
 export const FARM_TASKS: GatherTask[] = [
-  {
-    id: 'farm_spirit_grain',
-    name: '种植灵谷',
-    skill: 'farming',
-    kind: 'farm',
-    level: 1,
-    time: 3 * 3600,
-    xp: 90,
-    location: '洞府灵田',
-    outputs: [{ itemId: 'spirit_grain', min: 8, max: 12 }],
-    note: '按一茬成熟时间估算；实际受灵肥与地力影响。',
-  },
-  {
-    id: 'farm_spirit_greens',
-    name: '种植灵蔬',
-    skill: 'farming',
-    kind: 'farm',
-    level: 20,
-    time: 6 * 3600,
-    xp: 180,
-    location: '洞府灵田',
-    outputs: [{ itemId: 'spirit_greens', min: 6, max: 8 }],
-    note: '按一茬成熟时间估算。',
-  },
-  {
-    id: 'farm_spirit_mushroom',
-    name: '种植灵菇',
-    skill: 'farming',
-    kind: 'farm',
-    level: 40,
-    time: 12 * 3600,
-    xp: 360,
-    location: '洞府灵田',
-    outputs: [{ itemId: 'spirit_mushroom', min: 5, max: 7 }],
-    note: '按一茬成熟时间估算。',
-  },
+  ...REAL_FARM_TASKS,
   {
     id: 'husbandry_chicken_egg',
     name: '收取鸡蛋',
