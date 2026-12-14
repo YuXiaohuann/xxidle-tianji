@@ -1,6 +1,11 @@
 import type { Item } from '../types';
 import { RECIPES } from '../data/seed';
-import { qualityItemName, type Quality } from './items';
+import { qualityItemName, qualityRank, type Quality } from './items';
+
+/** 游戏商人收购价按品质每档 +10%（与用户脚本、配装页的口径一致）。 */
+function merchantBasePrice(base: Item, quality: Quality): number {
+  return Math.max(1, Math.round(base.basePrice * (1 + qualityRank(quality) * 0.1)));
+}
 
 /**
  * 基础目录 + 配方里出现的品质变体别名。
@@ -25,6 +30,7 @@ export function buildItemMap(items: Item[]): Record<string, Item> {
           id: itemId,
           name: existing.name || qualityItemName(base.name, quality),
           quality: existing.quality || quality,
+          basePrice: merchantBasePrice(base, quality),
           tool: existing.tool ?? base.tool,
         };
         return;
@@ -34,6 +40,7 @@ export function buildItemMap(items: Item[]): Record<string, Item> {
         id: itemId,
         name: qualityItemName(base.name, quality),
         quality,
+        basePrice: merchantBasePrice(base, quality),
       };
     });
   });

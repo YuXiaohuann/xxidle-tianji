@@ -15,6 +15,12 @@ interface RawItem {
   tool?: { skill?: string; level?: number; speedBonus?: number };
 }
 
+interface RawVariant {
+  inputs?: Record<string, number>;
+  outputs?: Record<string, number>;
+  degradedOutputs?: Record<string, number>;
+}
+
 interface RawWork {
   id: string;
   name: string;
@@ -29,7 +35,12 @@ interface RawWork {
   inputs?: Record<string, number>;
   outputs?: Record<string, number>;
   ordinaryOnly?: boolean;
-  qualityVariants?: Partial<Record<Quality, { inputs?: Record<string, number>; outputs?: Record<string, number> }>>;
+  ordinaryInputs?: string[];
+  qualityCount?: Record<string, number>;
+  degradedOutputs?: Record<string, number>;
+  grade?: string;
+  fuel?: string;
+  qualityVariants?: Partial<Record<Quality, RawVariant>>;
   catches?: Array<{
     itemId: string;
     level: number;
@@ -107,13 +118,72 @@ export const REAL_ITEMS: Item[] = (gameData.items as unknown as RawItem[]).map((
   };
 });
 
+function qualityItemId(itemId: string, quality: Quality): string {
+  return quality === 'ordinary' ? itemId : `${itemId}_q_${quality}`;
+}
+
+/**
+ * 客户端在加载工作数据时会按品质生成 `qualityVariants`：
+ * - 燃料与 `ordinaryInputs` 中的材料保持普通品质；
+ * - 其余材料换成 `_q_<品质>`，`qualityCount` 指定的数量保留普通品质；
+ * - 产物换成 `_q_<品质>`，带 `grade` 的降级产物除外。
+ * 新版抽取的 game-data.json 只保留基础配方，这里按同一规则还原品质变体，
+ * 否则制作页只会剩普通品质。
+ */
+function buildQualityVariants(work: RawWork): Partial<Record<Quality, RawVariant>> {
+  if (!work.inputs || !work.outputs) return {};
+  const fuel = work.fuel;
+  const ordinaryInputs = work.ordinaryInputs ?? [];
+  const qualityCount = work.qualityCount ?? {};
+  // 客户端：'ordinaryOnly' in work 时只为普通品质生成变体。
+  const qualities: Quality[] = 'ordinaryOnly' in work ? ['ordinary'] : [...QUALITY_ORDER];
+  const variants: Partial<Record<Quality, RawVariant>> = {};
+
+  qualities.forEach((quality) => {
+    const inputs: Record<string, number> = {};
+    Object.entries(work.inputs ?? {}).forEach(([itemId, qty]) => {
+      if (quality === 'ordinary' || itemId === fuel || ordinaryInputs.includes(itemId)) {
+        inputs[itemId] = (inputs[itemId] ?? 0) + qty;
+        return;
+      }
+      const variantId = qualityItemId(itemId, quality);
+      const split = qualityCount[itemId];
+      if (split !== undefined && split < qty) {
+        inputs[variantId] = (inputs[variantId] ?? 0) + split;
+        inputs[itemId] = (inputs[itemId] ?? 0) + (qty - split);
+      } else {
+        inputs[variantId] = (inputs[variantId] ?? 0) + qty;
+      }
+    });
+
+    const outputs: Record<string, number> = {};
+    Object.entries(work.outputs ?? {}).forEach(([itemId, qty]) => {
+      const variantId = qualityItemId(itemId, quality);
+      outputs[variantId] = (outputs[variantId] ?? 0) + qty;
+    });
+
+    const variant: RawVariant = { inputs, outputs };
+    if (work.degradedOutputs) {
+      variant.degradedOutputs = {};
+      Object.entries(work.degradedOutputs).forEach(([itemId, qty]) => {
+        const variantId = work.grade ? itemId : qualityItemId(itemId, quality);
+        variant.degradedOutputs![variantId] = (variant.degradedOutputs![variantId] ?? 0) + qty;
+      });
+    }
+    variants[quality] = variant;
+  });
+
+  return variants;
+}
+
 export const REAL_RECIPES: Recipe[] = (gameData.works as unknown as RawWork[])
   .filter((work) => work.kind === 'crafting' && work.outputs && Object.keys(work.outputs).length > 0)
   .flatMap((work) => {
-    const variants = work.qualityVariants;
-    const qualities = variants
-      ? QUALITY_ORDER.filter((quality) => variants[quality])
-      : (['ordinary'] as Quality[]);
+    const storedVariants = work.qualityVariants;
+    const variants = storedVariants && Object.keys(storedVariants).length
+      ? storedVariants
+      : buildQualityVariants(work);
+    const qualities = QUALITY_ORDER.filter((quality) => variants[quality]);
     return qualities.flatMap((quality) => {
       const variant = variants?.[quality];
       const rawInputs = variant?.inputs ?? work.inputs ?? {};
