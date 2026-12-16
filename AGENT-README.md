@@ -1,0 +1,370 @@
+# Agent 开发指南
+
+> 面向在本仓库内工作的编码智能体。先读本文件，再按需读 [README.md](README.md) 了解产品功能与用户操作。
+> 文档与代码冲突时，以当前代码和可复现行为为准。
+
+当前基线（以 `src/version.ts` 和用户脚本头为准）：
+
+- 站点版本：`0.3.3`
+- 用户脚本版本：`0.8.15`
+- 桥接协议：`1`
+
+## 1. 先做这三件事
+
+1. 读本文件，以及你要改的那部分代码；涉及游戏数据/计算时同时读 `README.md` 的「数据与计算说明」。
+2. 运行一次 `npm run check`，确认起始状态。
+3. 改完后必须运行 `npm run check && npm run build`。改到用户脚本、游戏 DOM 或通知时，还必须到真实页面回归（见第 11 节），构建通过不代表功能可用。
+
+## 2. 项目是什么
+
+- 一个**纯静态、本地优先**的 React 18 + TypeScript + Vite 4 单页应用，无后端、无账号、无统计。
+- 一个**单文件用户脚本** `public/xxidle-tianji.user.js`。它同时注入游戏页和本站页：
+  - 游戏页：捕获游戏 WebSocket 帧，写入 GM 存储；同屏玩家筛选会在本地过滤其他玩家实体后再交给游戏，并在游戏「按关系筛选」里注入「仅同猎队友」。同时注入动作计时、百艺预计、通知设置、仓库排序与悬浮市场价等 UI。
+  - 本站页：作为桥，让站点通过页面事件读取 GM 存储中的快照、写入刷新请求。
+- 游戏数据来自 xxidle 客户端 chunk（`island-chores`）的抽取结果，仓库里是 `src/data/game-data.json`。
+- 用户数据（角色、价格簿、历史快照、设置）只保存在浏览器 `localStorage`，用户脚本自己的设置保存在 GM/本机。
+- 仓库里没有测试框架、lint 或 e2e；自动化检查只有类型检查和数据校验。
+
+## 3. 硬性约束
+
+违反以下约束通常会造成真实故障或用户数据问题。
+
+1. **不要模拟或自动化游戏操作。** 用户脚本只读取页面已经收到的 WebSocket 帧；只允许两种点击游戏自己 UI 的例外：出于刷新行情目的点击「坊市」（`requestMarket`），以及同屏玩家筛选激活时点击玩家显示里的「全部玩家」按钮来切换底层接收模式。不要发送原始操作包或自动执行玩法动作。
+2. **绝对不要再直接向服务器发送原始 `market` 包**（`{t:'market', cmd:...}` 或 `market view`）。新版服务器会因此断开游戏 WebSocket；0.8.14 已改为打开坊市 UI，让客户端自己发合法请求。这是已修复的线上掉线事故，不能回退。
+3. **网页端通知保持在游戏内「设置」的注入页签里。** 不要在站点设置中新增通知配置；主要使用浏览器 `Notification`（Windows 站点通知），`GM_notification` 只是浏览器不支持时的兜底。这是用户明确要求。
+4. **不要增加后端或把数据上传到第三方。** 任何新的网络请求都要先说明用途并尽量放在用户脚本内；现有例外只有游戏自己的 `/api/jade/celebrations`（使用页面会话 token）和读取站点的 `item-prices.json`。
+5. **价格语义不能互换。**
+   - `marketItem.buy` = 卖方最低价（market ask，你买入要付的价格）。
+   - `marketItem.sell` = 买方最高价（market bid，你卖出的税前毛收入）。
+   - `trade` = 最近 7 日成交中位数；`custom` = 手动价。
+   - 界面文案和计算都按这一约定；修改前先确认两端一致。
+6. **品质配方不能只保留普通品质。** 必须保留 `ordinaryOnly`、`fuel`、`ordinaryInputs`、`qualityCount`、`grade` 的规则，详见第 7 节。制作页退回「只有普通配方」是已经修过的回归。
+7. **不要用静态数据覆盖用户导入/手动维护的数据。** 普通/低品质静态价只作缺失行情兜底；用户导入的价格优先级更高。
+8. **持久化数据结构变化必须升 `persist.version` 并写 `migrate`。** 不要为了方便重置用户角色、价格簿、收藏或设置；不要自动清除用户数据。
+9. **版本号独立维护，脚本三处版本要一致。** 只在真正改动对应发版物时升级，不能只改其中一处。
+10. **不要编辑 `dist/`、`node_modules/` 或 `.idea/`。** `dist/` 与 `node_modules/` 是生成物/依赖；`stage-life-task.js` 是历史游戏 chunk 快照，不是站点源码或构建入口，不要当作编辑目标。
+11. **界面、提示和文档用中文。** 代码标识符可按现有风格使用英文；不要随手翻译已有术语（坊市、灵石、百艺等）。
+12. **只在用户要求时执行 git commit**；提交信息用中文简述改动。
+
+## 4. 命令
+
+```bash
+npm install
+npm run dev             # http://127.0.0.1:5173，端口占用时 Vite 会自动换端口
+npm run typecheck       # tsc --noEmit，strict + noUnused*
+npm run validate:data   # 数据数量、产物字段、脚本版本一致性
+npm run check           # typecheck + validate:data（提交前必跑）
+npm run build           # tsc + vite build，产物在 dist/
+npm run preview         # http://127.0.0.1:4173
+```
+
+- 当前 `npm run check` 通过时输出：`数据校验通过：527 物品 / 292 制作工作 / 106 妖兽`。
+- 没有 `test`、`lint` 脚本；不要声称测试通过，只能描述实际运行了哪些命令和手工验证。
+- 用户脚本**不会经过 Vite 构建**，也不在 `src` 里；改脚本后需要把脚本重新安装/更新到脚本管理器，并刷新游戏和站点标签页才能验证。
+
+## 5. 两种运行形态
+
+### 站点（`src/` → `dist/`）
+
+- 入口 `src/main.tsx` → `src/App.tsx`（路由、导航、同步/导入弹窗挂载、脚本版本探测）。
+- 页面按路由懒加载：`Overview`、`Market`、`Crafting`、`Gathering`、`Loadout`、`Combat`、`DataPage`。
+- Tailwind 负责样式；`src/components/ui.tsx` 放通用 UI 与价格设置。
+- 状态在 `src/store/useStore.ts`（Zustand + persist，key `tianji-store-v1`，当前 version 9）；UI 临时状态在 `src/store/useUIStore.ts`。
+
+### 用户脚本（`public/xxidle-tianji.user.js`）
+
+- 单个 IIFE，从 `@run-at document-start` 开始注入；`@match` 覆盖游戏、线上站和本地站（`127.0.0.1` / `localhost`）。
+- 文件很长，用注释分区定位：WebSocket capture、build payload、UI (shadow DOM)、动作剩余时间、通知设置、仓库排序/悬浮窗等。用搜索找函数，不要依赖行号。
+- 游戏页使用 Shadow DOM 挂载悬浮按钮和设置面板；站点页只初始化桥接逻辑，不注入游戏 UI。
+- 调试入口：`window.__TIANJI__`（以及游戏页的 `page.__TIANJI__`）暴露 `state`、`buildPayload`、`sync`、`ingest`、`requestMarket`、`ingestMarketView`、`scanGameBonuses`、`market`、`timer` 等，可在控制台排查。GM 中的快照 key 是 `tianji-snapshot-v1`，刷新请求 key 是 `tianji-refresh-request`。
+
+## 6. 数据流
+
+```
+xxidle.com 游戏标签页
+  ├─ 游戏 WebSocket 帧
+  │    → onFrame：welcome / game / game_patch / sect_state / notice /
+  │      chat_message / market_summary / market_depth / market_result / monsters ...
+  │    → state.save / state.sect / state.marketItems ...
+  └─ 用户脚本（游戏侧）
+       → 点击游戏「坊市」UI 刷新行情（requestMarket，禁止发原始包）
+       → 定时/去抖写入 GM：tianji-snapshot-v1 = { at, payload }
+       → 监听 GM：tianji-refresh-request
+
+天机阁站点标签页
+  ├─ 用户脚本（站点侧）桥：
+  │    tianji-sync-request {action:'probe'|'read', id} → 读取 GM 快照
+  │    tianji-refresh-request → 写 GM 刷新请求
+  │    回复事件：tianji-sync-response / tianji-refresh-response
+  └─ React App：
+       同步按钮 → 请求刷新 → probe/read 桥 → parseSnapshot()
+       → useStore.importSnapshot() → localStorage tianji-store-v1
+       → 各页面读取 profiles / prices / snapshots / settings
+```
+
+- 站点导入的数据格式由 `src/lib/importer.ts` 用 Zod 校验并规范化，最终必须仍是 `{ kind:'xxidle-tianji', version, character?, market? }` 结构。
+- 用户脚本发送的 `character.skills` 是等级、`character.skillXp` 是原始累计经验；静态导入只给原始 `skills` 且任一值超过 241 时，站点会按经验表换算（见 `src/lib/skills.ts`）。
+- 用户脚本的 `game_patch` 用 `mergeSave` 深度合并到 `state.save`；不要改成直接覆盖，否则会丢字段。
+- 市场行情是**个人快照**，不是全服实时 API。价格历史来自本地导入快照。
+
+## 7. 数据契约与不变量
+
+### 7.1 原始数据
+
+`src/data/game-data.json` 顶层至少包含：
+
+| 字段 | 当前含义 |
+| --- | --- |
+| `items` | 527 个基础物品；含 `id/name/category/salePrice` 等 |
+| `works` | 315 个工作；其中 `kind === 'crafting'` 的 292 个是制作工作，含 `durationMs/inputs/outputs/degradedOutputs/ordinaryOnly/ordinaryInputs/qualityCount/grade/fuel` 等 |
+| `farms` | 8 种灵田 |
+| `monsters` | 106 个妖兽定义（含 band/scale/tuning，非最终战斗数值） |
+| `skills` | 17 项百艺 |
+| `xpTable` | 241 级经验表 |
+
+- `scripts/validate-data.mjs` 写死了当前数量并检查制作工作必须有 `outputs`、至少存在 `degradedOutputs`。数据更新后要同步改校验数字与 README，不要为了通过校验而造假数据。
+- `src/data/real.ts` 是原始 JSON → 站点类型的唯一映射层；新增客户端分类/字段应在这里补。未映射分类会落到 `other`，未映射的 `kind` 可能不会进入工作列表。
+- `src/data/seed.ts` 提供境界、17 项技能元数据、分类等；**`MONSTERS` 仍是 11 个静态定义，战斗页还没有使用 `gameData.monsters` 的 106 条数据**，这是已知缺口，不是可直接删除的现象。
+- `REAL_TASKS` 从非制作工作映射，`FARM_TASKS` = 8 个客户端灵田 + 2 个硬编码栏舍任务。灵田数据更新时会自动进采集页，栏舍仍需手工维护。
+
+### 7.2 品质配方
+
+- 客户端物品品质 ID 形如 `cloud_flower_q_rare`；品质顺序固定为 `ordinary / uncommon / rare / epic / legendary`（`src/lib/items.ts`）。
+- 原始抽取数据只保留基础配方。制作页配方由 `real.ts` 的 `buildQualityVariants()` 还原；如果未来原始 JSON 明确带 `qualityVariants`，则优先使用它。
+- 还原规则：
+  - 只有普通品质的 work（带 `ordinaryOnly` 字段）不展开；
+  - 非普通品质的材料改用 `_q_<品质>`，但 `fuel` 和 `ordinaryInputs` 中列出的材料保持普通；
+  - `qualityCount` 指定数量的材料保持普通，其余为品质变体；
+  - 产物改用 `_q_<品质>`；降级产物在 work 有 `grade` 时保持基础 ID，否则也按品质变体；
+  - 配方 ID：普通用基础 work ID，其他品质为 `${work.id}_q_${quality}`。
+- 当前数据：292 个制作工作，其中 79 个 `ordinaryOnly`，展开后 **1144 条配方**（292×5 − 79×4）。
+- 品质物品 alias 由 `src/lib/catalog.ts` 的 `buildItemMap()` 从配方输入/输出自动补全；商人基础价按品质档位每档 +10% 生成（`1 + qualityRank × 0.1`）。品质行情缺失时走该兜底价；导入对应品质行情后以行情为准。
+- 修改品质逻辑必须同时检查制作页数量、筛选、成本计算、物品映射和品质行情。
+
+### 7.3 价格与计算
+
+- 价格记录在 `useStore.prices: Record<itemId, PricePoint>`；默认 `source` 为 `merchant` 时取自物品 `basePrice`，导入/手动来源优先级更高。
+- 设置里的取价口径在 `settings.priceRules`：产出默认 `sell`、消耗默认 `buy`、制作材料默认 `buy`、缺失时默认回退 `merchant`。`settings.taxRate` 默认 3%，`fee` 默认 0。不要静默改动这些默认值；用户手动改过的值必须保留。
+- 计算入口在 `src/lib/calc.ts`（`marketUnitPrice`、`recipeEconomics`、`taskEconomics`、`combatEstimate`），价格回退判断在 `src/lib/prices.ts`。改公式要在页面上体现口径和结果，不要只改其中一处。
+- 采集/种植的仓库往返、移速、工具强化、百艺加成等逻辑分散在 `src/pages/Gathering.tsx`、`src/lib/bonuses.ts`、`src/lib/sect.ts` 和脚本的 ETA 代码中；改一处要确认另一处期望一致。
+- 仓库排序、总价、商人更优提醒、物品悬浮窗市场价的实现都在用户脚本的仓库分区：排序按**总价**（单价 × 数量），按买方最高价时用净价（买方最高价 × (1 − 税率)）与商人价比较；悬浮窗插在含「商人收购 + 灵石」的最小容器之后，税率取捕获到的 `marketTaxPercent`，缺失时回落 5。改 DOM 选择器时用真实仓库结构回归。
+
+### 7.4 持久化
+
+- Zustand key：`tianji-store-v1`，当前 `version: 9`。结构变更时升 version、补 `migrate`，并核对 `partialize`（profiles、activeProfileId、prices、snapshots、favorites、settings、customItems、lastImport）。
+- 价格历史最多保留最近 24 个快照；导入来源会生成快照。
+- 添加设置项时给默认值并写迁移，不要依赖旧用户一定有该字段。
+
+## 8. 代码地图
+
+| 位置 | 职责 |
+| --- | --- |
+| `src/App.tsx` | 路由、导航、脚本版本探测、导入/同步入口；不要在此塞业务计算 |
+| `src/version.ts` | `SITE_VERSION` / `SCRIPT_VERSION` / `BRIDGE_PROTOCOL` / `SITE_URL` |
+| `src/types.ts` | 站点类型契约（Item、Recipe、CharacterProfile、Settings、PriceRules 等） |
+| `src/data/game-data.json` | 客户端原始数据；更新游戏数据时改这里 |
+| `src/data/real.ts` | 原始→站点映射、制作配方品质展开、任务/灵田映射 |
+| `src/data/seed.ts` | 境界、技能、分类、静态境界/妖兽兜底 |
+| `src/lib/catalog.ts` | 物品目录与品质 alias、商人兜底价 |
+| `src/lib/items.ts` | 品质常量、`_q_` 解析、品质名称 |
+| `src/lib/calc.ts` | 配方/采集/战斗经济计算 |
+| `src/lib/prices.ts` | 价格基础与回退判断、7 日成交可靠性 |
+| `src/lib/importer.ts` | 导入 JSON 的 Zod schema 与规范化 |
+| `src/lib/skills.ts` | 经验表、经验↔等级换算 |
+| `src/lib/bonuses.ts` / `sect.ts` | 游戏加成、宗门祈福映射 |
+| `src/store/useStore.ts` | 持久化状态、导入/market 合并、迁移 |
+| `src/pages/*` | 各计算/展示页 |
+| `src/components/*` | 通用 UI、导入弹窗、Toast、错误边界 |
+| `public/xxidle-tianji.user.js` | 游戏捕获 + 站点桥 + 游戏内注入 UI（唯一脚本源码） |
+| `public/item-prices.json` | 用户脚本可远程刷新的商人价表 |
+| `scripts/validate-data.mjs` | 数据与版本一致性校验（无业务单测） |
+| `README.md` | 产品说明、用户同步流程、数据说明、已知缺口、截图 |
+| `preview/*.png` | README 截图，UI 明显变化时需更新相关图片 |
+
+## 9. 常见任务怎么做
+
+### A. 改站点计算/页面
+
+1. 先在 `src/types.ts` 定义清楚输入/输出；不确定的字段保持可选。
+2. 计算放 `src/lib/calc.ts`（或其专用 lib），不要写进 JSX。
+3. 页面只做选择状态和展示；筛选/排序沿用现有模式（如 `useSort.ts`、表头排序）。
+4. 改动用户可见的功能/口径时更新 `README.md` 的功能描述与计算说明；页面上的公式说明也要同步。
+5. 用真实导入 JSON 或手动建角色在浏览器验证，再跑 `npm run check && npm run build`。
+
+### B. 适配游戏更新 / 更新数据
+
+1. 从新版客户端 chunk（通常仍叫 `island-chores-*.js` 之类）重新抽取数据，写入 `src/data/game-data.json`，保留 `real.ts` 用到的原始字段；不要把客户端生成后的 `qualityVariants` 丢掉再以为站点有。
+2. 更新 `scripts/validate-data.mjs` 的期望数量与 `README.md` 的数据行；必要时更新本文件基线数字。**不要**用假数据凑通过。
+3. 检查 `REALM_LEVEL`、`CATEGORY_MAP`、`TASK_KIND` 是否需要新条目；在 `real.ts` 补映射。
+4. 运行 `npm run check`，处理类型/校验失败；再跑 `npm run build`。
+5. 同步价格副本：`public/item-prices.json`（`{ updatedAt, items: { [id]: { name, salePrice, category } } }`）与用户脚本内嵌的 `VAULT_ITEM_PRICES` 均来自物品的 `salePrice`。仓库当前 527 个物品全覆盖；用户脚本运行时还会尝试从站点拉取 `item-prices.json` 更新内存中的价格表。
+6. 若经验等级上限/经验公式变化，同时更新 `src/lib/skills.ts` 的 XP 表和脚本内的 `SKILL_XP_TABLE`（二者当前是同一公式的副本）以及 `xpTable`。
+7. 游戏 DOM/WS 字段变化时按真实页面抓包/检查选择器修复；不要靠猜。`requestMarket` 依赖标题/无障碍标签为「坊市」的按钮和 `.market-window` 等类名，游戏改版可能使其失效。
+
+### C. 改同步 / 桥接协议
+
+- 事件与请求约定见第 6 节；站点侧在 `src/App.tsx` 的 `requestSiteBridge()` / `requestSync()` 一带，脚本侧在 `initSiteBridge()`。
+- 保持 `source: 'tianji-site'` 校验、请求 `id` 回传、probe/read 兼容；不要破坏旧版脚本的可用性。
+- 只有通信契约真的变化才升 `BRIDGE_PROTOCOL`，并同步更新两处协议常量（站点 `src/version.ts` 与脚本内的 `const BRIDGE_PROTOCOL`）。
+- 任何强制刷新行情的逻辑都必须走「打开坊市 UI」，不能改回直接发原始 WS 包。
+- 要测试两个标签页：游戏页与站点页同时加载最新脚本，点击站点同步，确认游戏不掉线、站点拿到新行情且刷新请求不会在无 GM 环境下卡死。
+
+### D. 改游戏内注入 UI / 通知
+
+- 注入 UI 在用户脚本的 Shadow DOM 中；游戏内「设置」新增的「通知」页签由脚本动态注入，默认设置、阈值、开关都在脚本的通知分区。
+- 通知必须继续使用浏览器页面通知（`new Notification(...)` 风格，带 icon/tag/silent 等），仅在浏览器不支持时兜底；不要引入 `GM_notification` 作为主路径。
+- 断线/隐身仓库/聊天折叠等场景会让 DOM 扫描拿不到事件；聊天使用 `chat_message` WebSocket 帧作为提醒来源，不要只依赖 `.chat-line`。
+- 测试清单：脚本实际安装并刷新游戏；打开/关闭设置面板；发测试通知（需浏览器通知权限）；分别验证角色静候（默认 60 秒，可配置）、灵田成熟阈值、喜帖/礼花、道友渡劫（含坐标和「渡劫」且今日护法未用完；显示发送人/内容；护法次数可手动修正并在结算时同步）。
+- UI 改动不要影响游戏自身点击；样式约束在 Shadow DOM 内，按钮位置记忆等现有行为要保留。
+
+### E. 仓库/行情 UI 改造
+
+- 真实结构：`.warehouse-window.vault-window`、`.vault-body`、`.vault-shelf`、`.vault-shelf-head`、`.vault-shelf-row.is-grid`、`button.vault-item[data-item-id]`（含 `data-item-quality`、`aria-label="… × N"`）。
+- 排序通过 `style.order` 控制每个分类内的槽位；不要重排整个 DOM 导致游戏事件或选中态失效。
+- 商人价内置表 `VAULT_ITEM_PRICES` + 品质加成；悬浮窗市场价和商人比较都依赖 `state.marketItems` 与税率；没有行情时显示「暂无行情」，不得显示 0 元行情。
+- 修改后到真实仓库悬停/切换排序按钮验证；必要时更新 `preview/warehouse-sort.png` 等截图。
+
+## 10. 版本与发布
+
+| 改动 | 需要更新 |
+| --- | --- |
+| 站点页面/数据/计算/文案 | `src/version.ts` 的 `SITE_VERSION`、`package.json` 与 `package-lock.json` 的 `version`（当前与站点同版）、`README.md` 中的版本描述、必要时截图 |
+| 用户脚本行为/注入 UI/通知/仓库功能 | 脚本头 `// @version`、脚本内部 `const SCRIPT_VERSION`、`src/version.ts` 的 `SCRIPT_VERSION`、`README.md` 版本描述；`validate:data` 强制 `@version` 与 `src/version.ts` 一致 |
+| 桥接事件/载荷契约 | 两处 `BRIDGE_PROTOCOL`（`src/version.ts` 与脚本）、阶段说明；通常还需升站点与脚本版本 |
+| 仅文档/注释 | 不需要升版本；但若数据基线/用户行为描述变了，更新对应文档 |
+
+- 版本号由 `src/version.ts` 与脚本头为权威；`validate:data` 强制脚本 `@version` 与 `SCRIPT_VERSION` 一致。不要只改 `package.json`。
+- 发版前：`npm run check && npm run build`；git 状态确认没有 `dist/`、临时文件或调试脚本被带入。
+- 站点与脚本独立发版：仅站点改动不要无故升脚本版本；脚本改动后用户需重新安装/更新脚本才能生效。
+
+## 11. 验证与调试
+
+### 自动化
+
+```bash
+npm run check      # 类型 + 数据/版本校验
+npm run build      # 生产构建
+```
+
+- 当前没有单元测试/e2e；`validate:data` 只校验数据形状与数量、版本一致，不验证计算正确性或注入 UI 行为。
+- `npm run build` 通过只能证明类型和打包通过，不能证明游戏内功能可用。
+
+### 本机调试浏览器与 CDP 工具（不在仓库内）
+
+本机还约定了两个仓库外目录，用于通过浏览器调试真实游戏页：
+
+| 路径 | 用途 |
+| --- | --- |
+| `D:\Project\xxidle-debug-tools\cdp-eval.ps1` | 通过 CDP 的 `Runtime.evaluate` 在指定标签页执行 JavaScript（`-Expression` 或 `-ExpressionFile`） |
+| `D:\Project\xxidle-debug-tools\cdp-screenshot.ps1` | 通过 CDP 截取指定标签页，支持裁剪区域与 `-Full` 整页 |
+| `D:\Project\xxidle-debug-profile\` | 专用 Edge 用户数据目录（Cookie、localStorage、扩展如脚本管理器、页面登录状态都在这里） |
+
+- 这两个目录**不是仓库源码**，不要复制进仓库或提交。`xxidle-debug-profile` 可能包含 xxidle 登录 token、脚本设置和浏览器扩展数据，属于本机敏感数据，不能作为交付物分享。
+- 在其他机器上这两个目录可能不存在；没有时用下面的启动方式自建 profile，或者直接用浏览器 DevTools/自己的 CDP 工具。Edge 路径以本机为准，Chrome 同理可直接替换可执行文件。
+
+**启动带调试端口的独立 Edge：**
+
+```powershell
+$edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+Start-Process $edge -ArgumentList @(
+  '--remote-debugging-port=9222',
+  '--remote-allow-origins=*',
+  '--user-data-dir=D:\Project\xxidle-debug-profile',
+  '--profile-directory=Default',
+  '--no-first-run',
+  '--no-default-browser-check',
+  'about:blank'
+)
+```
+
+- 必须通过 `--user-data-dir` 使用独立数据目录，不要拿日常 Edge 的浏览器进程凑合：已有同 profile 进程时，新进程可能复用它，`9222` 端口不会按预期生效。
+- 调试端口只在本机使用。不要暴露到局域网、不要给公网开放，也不要把 `--remote-allow-origins=*` 用于日常浏览器。验证完关闭这个调试实例，不要把常驻调试浏览器留给用户。
+- 首次在这个 profile 里使用游戏需要手动登录并确认脚本管理器扩展处于启用状态（现有 profile 已带有扩展和 userscript 状态；若没有则安装 `public/xxidle-tianji.user.js`）。登录态和大版本更新由用户自己处理，智能体不要自动登录游戏或绕过验证。
+- profile 里已安装的脚本可能落后于仓库当前版本；验证脚本改动前，先在脚本管理器里更新/重新安装 `public/xxidle-tianji.user.js`，再刷新游戏和站点页，避免把旧脚本的行为当成当前代码的结果。
+
+**确认已连接：**
+
+```powershell
+Invoke-RestMethod 'http://127.0.0.1:9222/json/version'
+(Invoke-RestMethod 'http://127.0.0.1:9222/json') |
+  Where-Object type -eq 'page' |
+  Select-Object title, url, webSocketDebuggerUrl
+```
+
+返回里有 `Browser`、`webSocketDebuggerUrl` 即端口可用。若连接被拒：确认 Edge 确实由上面的命令启动、确认没有端口冲突、检查是否有同 profile 的旧进程；修正后关闭调试实例重新启动。
+
+**用 CDP 脚本操作标签页：**
+
+```powershell
+# 默认 TargetMatch='xxidle.com'，按页面 URL 子串选择第一个 page
+powershell -NoProfile -ExecutionPolicy Bypass -File 'D:\Project\xxidle-debug-tools\cdp-eval.ps1' `
+  -Expression "document.title"
+
+# 本地站点（端口以实际 Vite 输出为准）
+powershell -NoProfile -ExecutionPolicy Bypass -File 'D:\Project\xxidle-debug-tools\cdp-eval.ps1' `
+  -TargetMatch '127.0.0.1:5173' -Expression "location.href"
+
+# 复杂表达式或含引号的内容：先写入临时 .js（不要留在仓库），用完删除，再用文件传入
+powershell -NoProfile -ExecutionPolicy Bypass -File 'D:\Project\xxidle-debug-tools\cdp-eval.ps1' `
+  -TargetMatch 'xxidle.com' -ExpressionFile 'D:\Project\xxidle-debug-tools\probe.js'
+```
+
+- 本机系统默认禁止直接执行 `.ps1`（会报 `UnauthorizedAccess`/执行策略错误），因此使用 `powershell -NoProfile -ExecutionPolicy Bypass -File ...`；不要因此修改全局执行策略。
+- `-TargetMatch` 是 URL 子串匹配并取第一个匹配的 `page`；同时打开游戏和站点时，用 `xxidle.com` 与 `127.0.0.1:5173` 区分。先看上面的 `/json` 列表确认目标，避免在错误的标签页上执行。
+- 在游戏页可执行 `JSON.stringify(window.__TIANJI__.market)`、`window.__TIANJI__.state`、`window.__TIANJI__.timer` 做排查；`window.__TIANJI__` 是脚本特意暴露给页面的调试入口，URL 路由、点击按钮、切仓库排序等也可用它触发观察。
+- 截图时指定输出路径，避免默认输出 `scripts/__shot.png` 在仓库里留下未跟踪文件：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File 'D:\Project\xxidle-debug-tools\cdp-screenshot.ps1' `
+  -TargetMatch 'xxidle.com' -Full -Out 'D:\Project\xxidle-debug-shots\game.png'
+
+# 局部裁剪：坐标单位是 CSS 像素
+powershell -NoProfile -ExecutionPolicy Bypass -File 'D:\Project\xxidle-debug-tools\cdp-screenshot.ps1' `
+  -TargetMatch '127.0.0.1:5173' -X 0 -Y 100 -Width 410 -Height 190 -Scale 2 `
+  -Out 'D:\Project\xxidle-debug-shots\site.png'
+```
+
+验证完用同一调试 profile 的进程检查确认要关闭的只是这个实例，再关闭它；不要粗暴结束所有 `msedge.exe`。例如：
+
+```powershell
+Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" |
+  Where-Object { $_.CommandLine -like '*D:\Project\xxidle-debug-profile*' } |
+  Select-Object ProcessId, CommandLine
+```
+
+### 手工
+
+- 站点：`npm run dev`，打开本地地址；用「数据」页导入测试 JSON 或手动新建角色。没有内置示例角色/价格，首次打开空数据是正常现象。
+- 用户脚本：将 `public/xxidle-tianji.user.js` 安装/更新到 Tampermonkey（或 Violentmonkey/ScriptCat），刷新游戏和站点页。脚本在 `document-start` 注入，修改脚本后必须刷新页面。
+- 控制台排查：
+  - `window.__TIANJI__.state` / `.market` / `.buildPayload()` / `.requestMarket()` / `.timer`
+  - 站点页检查 GM 快照 key `tianji-snapshot-v1`、桥事件是否收到回复
+  - 游戏页检查 WebSocket 是否仍连接；出现掉线优先怀疑是否发了非法包
+- 通知：需要授予站点通知权限；Windows 通知会以站点来源显示。通知设置保存在本机，清理浏览器数据会重置。
+- 若只能做静态构建验证而无法打开游戏，要在交付说明中明确「已验证命令」与「尚未手工验证的真实页面」两部分，不要声称已完成真实页面回归。
+
+不要为了调试启动常驻开发服务器或第二实例；需要时用短时进程，验证完关闭。
+
+## 12. 交付前清单
+
+- [ ] 明确改了什么、影响哪些文件、是否需要用户重新安装用户脚本。
+- [ ] `npm run check` 与 `npm run build` 通过（或明确写出失败原因）。
+- [ ] 涉及数据游戏更新：校验数量、README 数据行、脚本价格副本、品质展开和映射都核对过。
+- [ ] 涉及用户脚本/DOM/通知：真实游戏页验证过，且没有新增原始 WS 包。
+- [ ] 涉及持久化：升版本并写迁移，旧数据不丢。
+- [ ] 涉及用户可见行为：README/截图/页面提示同步更新。
+- [ ] 没有提交 `dist/`、调试产物或无关改动；没有在未要求时 commit。
+
+## 13. 已知缺口与易错点
+
+- **战斗数值**：客户端妖兽只有 band/scale/tuning，不是最终 HP/攻击/防御；战斗页仍是静态估算。`seed.ts` 的 `MONSTERS` 只有 11 个，未接入 `gameData.monsters` 的 106 个。
+- **装备词条**：脚本附带 `gearInstances`、`gearWear`、`carried`、`storage` 等字段，但站点还没把装备词条换算成最终命中/闪避/攻击/防御。
+- **行情是个人快照**：不要把它当作全服实时价格；按需手动打开坊市，不要发批量行情请求。
+- **品质变体依赖还原规则**：直接改 `game-data.json` 或 `buildQualityVariants` 很容易让制作页只剩普通品质；用 1144 条配方与制作页筛选做回归。
+- **文档冲突**：`README.md` 个别旧句仍描述脚本发送 `market view` 查询；当前实现是 `requestMarket` 打开「坊市」UI 后由客户端发请求。以代码为准，顺手可修正文档。
+- **站点/脚本版本不一致**：`validate:data` 会报错，先同步版本再排查其他问题。
+- **浏览器存储**：用户数据在 `localStorage`，脚本设置通过 GM；清站点数据/换浏览器会丢用户配置，测试时不要拿真实用户数据做破坏性验证。
+
+## 14. 修改本文件
+
+当数据基线、版本、桥接协议、命令或关键约束变化时更新本文件；不要重复 README 里的长功能列表。这份文件的目标是让智能体在最少上下文内知道：什么不能做、去哪改、怎么验证、交付什么。
