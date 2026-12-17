@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.20
+// @version      0.8.21
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持仓库悬停时以原生样式展示佩戴中装备、同屏玩家仅显示组队同猎队友与天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -30,7 +30,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.20';
+  const SCRIPT_VERSION = '0.8.21';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const gmGet = typeof GM_getValue === 'function' ? GM_getValue : null;
@@ -3318,6 +3318,7 @@ const GEAR_SET_DEFS = {
 
   // ── Warehouse gear compare window ─────────────────────────────
   let gearCompareHoverEl = null;
+  let gearCompareLayerEl = null;
   let gearCompareEl = null;
   let gearCompareHtmlCache = '';
 
@@ -3673,24 +3674,33 @@ const GEAR_SET_DEFS = {
   }
 
   function gearCompareHide() {
-    if (gearCompareEl) {
+    if (gearCompareLayerEl) {
+      gearCompareLayerEl.remove();
+      gearCompareLayerEl = null;
+    } else if (gearCompareEl) {
       gearCompareEl.remove();
-      gearCompareEl = null;
     }
+    gearCompareEl = null;
     gearCompareHtmlCache = '';
   }
 
   function gearCompareEnsureEl() {
-    if (gearCompareEl && gearCompareEl.isConnected) return gearCompareEl;
+    if (gearCompareEl && gearCompareLayerEl && gearCompareEl.isConnected && gearCompareLayerEl.isConnected) return gearCompareEl;
     if (!document.body) return null;
+    gearCompareHide();
+    // 与原生 React portal 一致：外层 .game.item-overlay-theme 只提供主题变量，
+    // 内层 .panel.item-popup.item-tooltip 才有浮窗尺寸。合并到同一节点会被 .game 撑满整屏高度。
+    gearCompareLayerEl = document.createElement('div');
+    gearCompareLayerEl.className = 'game item-overlay-theme tianji-worn-layer';
     gearCompareEl = document.createElement('div');
     // 复用游戏原生 item-popup/item-card 样式，视觉与原生物品浮窗一致。
-    gearCompareEl.className = 'game item-overlay-theme panel item-popup item-tooltip tianji-worn-tooltip';
+    gearCompareEl.className = 'panel item-popup item-tooltip tianji-worn-tooltip';
     gearCompareEl.setAttribute('role', 'tooltip');
     gearCompareEl.setAttribute('aria-label', '佩戴中的装备');
     gearCompareEl.setAttribute('data-tianji-worn', '1');
     gearCompareEl.style.display = 'none';
-    document.body.appendChild(gearCompareEl);
+    gearCompareLayerEl.appendChild(gearCompareEl);
+    document.body.appendChild(gearCompareLayerEl);
     gearCompareHtmlCache = '';
     return gearCompareEl;
   }
