@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.21
+// @version      0.8.22
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持仓库悬停时以原生样式展示佩戴中装备、同屏玩家仅显示组队同猎队友与天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -30,7 +30,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.21';
+  const SCRIPT_VERSION = '0.8.22';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const gmGet = typeof GM_getValue === 'function' ? GM_getValue : null;
@@ -3497,10 +3497,14 @@ const GEAR_SET_DEFS = {
     };
   }
 
-  /** 客户端装备评分：底分 + 强化 + 每条词条的档位/档内比例 + 特效与双五行加分。 */
+  /**
+   * 客户端装备评分：品质底分 + 强化 + 每条词条的档位/档内比例 + 特效与双五行加分。
+   * 底分固定用品质索引（普通0/罕见1/稀有2/史诗3/传说4）→ (索引+1)*100；
+   * 不能用物品定义里的 gear.tier，那是装备等阶/掉落档位，不是评分参数。
+   */
   function gearScore(item) {
-    const tier = Number(item.def.tier) || 0;
-    let score = (tier + 1) * 100 + item.enhance * 35;
+    const qualityIndex = Math.max(0, GEAR_QUALITY_ORDER.indexOf(item.quality));
+    let score = (qualityIndex + 1) * 100 + item.enhance * 35;
     if (!item.instance) return score;
     item.affixes.forEach((affix) => {
       const def = GEAR_AFFIX_DEFS[affix.id];
