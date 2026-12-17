@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.22
-// @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持仓库悬停时以原生样式展示佩戴中装备、同屏玩家仅显示组队同猎队友与天机阁站内同步
+// @version      0.8.24
+// @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、同屏玩家仅显示组队同猎队友与天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
 // @match        https://cdn.xxidle.com/*
@@ -30,7 +30,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.22';
+  const SCRIPT_VERSION = '0.8.24';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const gmGet = typeof GM_getValue === 'function' ? GM_getValue : null;
@@ -3005,6 +3005,13 @@ const GEAR_SET_DEFS = {
       '.tianji-worn-tooltip{position:fixed!important;z-index:2147483000!important;display:none;pointer-events:none;overscroll-behavior:contain}',
       '.tianji-worn-tooltip .tianji-worn-icon{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;color:var(--quality-color,#b9b2a6);font-size:11px;line-height:16px}',
       '.tianji-worn-tooltip .tianji-tooltip-market{margin-top:2px;color:var(--gold,#d6b06b);font-size:11px;line-height:1.5;white-space:pre-line}',
+      '.market-window .exchange-columns .tianji-market-sort-arrow{display:inline-flex;align-items:center;justify-content:center;min-width:0;min-height:0;width:13px;height:18px;margin:-2px 0 -2px 1px;padding:0;border:0;border-radius:3px;background:transparent;color:var(--exchange-muted,#a99a82);font:700 11px/1 system-ui,sans-serif;vertical-align:middle;opacity:.58;cursor:pointer;box-shadow:none}',
+      '.market-window .exchange-columns .tianji-market-sort-arrow:first-of-type{margin-left:4px}',
+      '.market-window .exchange-columns .tianji-market-sort-arrow:hover,.market-window .exchange-columns .tianji-market-sort-arrow:focus-visible{opacity:1;color:var(--text,#f3ead8);background:rgba(214,176,107,.14);outline:none}',
+      '.market-window .exchange-columns .tianji-market-sort-arrow.is-active{opacity:1;color:#ffd98a;background:rgba(214,176,107,.2)}',
+      '.market-window .exchange-name strong[data-tianji-market-cp]::after{content:attr(data-tianji-market-cp);display:inline;margin-left:4px;color:var(--accent,#d6b06b);font-size:10px;font-weight:500;line-height:1.2;white-space:nowrap;letter-spacing:0}',
+      '.market-window .exchange-results.tianji-market-sorted{display:flex!important;flex-direction:column}',
+      '.market-window .exchange-results.tianji-market-sorted > .exchange-columns,.market-window .exchange-results.tianji-market-sorted > .exchange-row.market-product{flex:0 0 auto}',
     ].join('\n');
     (document.head || document.documentElement).appendChild(style);
     vaultStyleReady = true;
@@ -3833,6 +3840,254 @@ const GEAR_SET_DEFS = {
     gearComparePlace(panel);
   }
 
+  // ── Market price sorting & restorative pill cost-effectiveness ──────────
+  // 回血回蓝的基础恢复量来自当前客户端物品库；品质变体按客户端品质倍率放大。
+  const MARKET_PILL_RESTORE = {
+    red_reishi_health_pill: { health: 100, mana: 0 },
+    red_reishi_health_pill_degraded: { health: 50, mana: 0 },
+    red_reishi_mana_pill: { health: 0, mana: 55 },
+    red_reishi_mana_pill_degraded: { health: 0, mana: 27.5 },
+    foundation_health_pill: { health: 150, mana: 0 },
+    foundation_health_pill_degraded: { health: 75, mana: 0 },
+    spirit_gathering_pill: { health: 0, mana: 80 },
+    spirit_gathering_pill_degraded: { health: 0, mana: 40 },
+    golden_core_health_pill: { health: 190, mana: 0 },
+    golden_core_health_pill_degraded: { health: 95, mana: 0 },
+    golden_core_mana_pill: { health: 0, mana: 125 },
+    golden_core_mana_pill_degraded: { health: 0, mana: 62.5 },
+    health_pill: { health: 40, mana: 0 },
+    health_pill_degraded: { health: 20, mana: 0 },
+    mana_pill: { health: 0, mana: 30 },
+    mana_pill_degraded: { health: 0, mana: 15 },
+  };
+  // 修为丹单颗固定修为；劣丹的修为不折半，品质变体仍按同一品质倍率放大。
+  const MARKET_CULTIVATION_PILL_BASE = {
+    qi_pill: 10,
+    qi_pill_degraded: 10,
+    essence_pill: 30,
+    essence_pill_degraded: 30,
+    ningyuan_pill: 90,
+    ningyuan_pill_degraded: 90,
+    yangying_pill: 270,
+    yangying_pill_degraded: 270,
+  };
+  const MARKET_PILL_QUALITY_MULTIPLIER = { ordinary: 1, uncommon: 1.2, rare: 1.5, epic: 2, legendary: 3 };
+  const MARKET_SORT_COLUMNS = {
+    buy: { label: '买入价', index: 0 },
+    sell: { label: '卖出价', index: 1 },
+  };
+  const marketSortState = {
+    key: '',
+    dir: '',
+    lastSignature: '',
+    lastFirst: null,
+    domActive: false,
+    noteEl: null,
+    defaultNote: '',
+  };
+
+  /** 读取当前行展示的买入价/卖出价；「无买单」「无卖单」等没有数字报价时返回 null。 */
+  function marketPriceOf(row, key) {
+    const column = MARKET_SORT_COLUMNS[key];
+    if (!column || !row) return null;
+    const pills = row.querySelectorAll(':scope > .exchange-pill');
+    const pill = pills[column.index];
+    const priceEl = pill ? pill.querySelector('.exchange-price') : null;
+    if (!priceEl) return null;
+    const raw = (priceEl.textContent || '').replace(/[,\s，]/g, '');
+    if (!/^\d+(?:\.\d+)?$/.test(raw)) return null;
+    const value = Number(raw);
+    return Number.isFinite(value) ? value : null;
+  }
+
+  function marketPillInfo(itemId) {
+    const match = /^(.+?)(?:_q_(uncommon|rare|epic|legendary))?$/.exec(itemId || '');
+    if (!match) return null;
+    const baseId = match[1];
+    const quality = match[2] || 'ordinary';
+    const factor = MARKET_PILL_QUALITY_MULTIPLIER[quality] || 1;
+    const cultivation = Number(MARKET_CULTIVATION_PILL_BASE[baseId]) || 0;
+    if (cultivation > 0) return { kind: 'cultivation', label: '修为', amount: cultivation * factor };
+    const restore = MARKET_PILL_RESTORE[baseId];
+    if (!restore) return null;
+    const health = (Number(restore.health) || 0) * factor;
+    const mana = (Number(restore.mana) || 0) * factor;
+    if (health > 0) return { kind: 'health', label: '气血', amount: health };
+    if (mana > 0) return { kind: 'mana', label: '灵力', amount: mana };
+    return null;
+  }
+
+  function marketCostNumber(value) {
+    if (!Number.isFinite(value) || value <= 0) return '';
+    const digits = value >= 0.1 ? 2 : value >= 0.01 ? 3 : 4;
+    return gearNumber(value, digits);
+  }
+
+  /** 在回灵/回春/修为丹（含各品质与劣丹）名字后追加：买入价 ÷ 单颗恢复量或修为。 */
+  function marketDecoratePills(win) {
+    win.querySelectorAll('.exchange-row.market-product').forEach((row) => {
+      const holder = row.querySelector('.exchange-name strong');
+      // 不向 React 管理的 strong 子节点里插 DOM：用属性 + ::after 展示，行重绘文字时也不会丢后缀。
+      const legacy = holder ? holder.querySelector(':scope > .tianji-market-cp') : null;
+      if (legacy) legacy.remove();
+      const info = marketPillInfo(row.dataset.itemId);
+      let text = '';
+      let title = '';
+      if (info) {
+        const price = marketPriceOf(row, 'buy');
+        const perPoint = price != null ? price / info.amount : 0;
+        const cost = marketCostNumber(perPoint);
+        if (cost) {
+          text = `${cost}灵石/点${info.label}`;
+          const gainText = info.kind === 'cultivation' ? `增加${info.label}` : `恢复${info.label}`;
+          title = `买入价 ${gearNumber(price, 2)} 灵石 ÷ 单颗${gainText} ${gearNumber(info.amount, 2)} = ${cost} 灵石/点${info.label}`;
+        }
+      }
+      if (!holder) return;
+      if (!text) {
+        if (holder.hasAttribute('data-tianji-market-cp')) holder.removeAttribute('data-tianji-market-cp');
+        if (holder.hasAttribute('title')) holder.removeAttribute('title');
+        return;
+      }
+      if (holder.getAttribute('data-tianji-market-cp') !== text) holder.setAttribute('data-tianji-market-cp', text);
+      if (holder.getAttribute('title') !== title) holder.setAttribute('title', title);
+    });
+  }
+
+  function marketSortEnsureHeaders(columns) {
+    ['buy', 'sell'].forEach((key) => {
+      const def = MARKET_SORT_COLUMNS[key];
+      const head = columns.children[def.index + 1];
+      if (!head) return;
+      let asc = head.querySelector('button.tianji-market-sort-arrow[data-tianji-market-dir="asc"]');
+      let desc = head.querySelector('button.tianji-market-sort-arrow[data-tianji-market-dir="desc"]');
+      if (!asc || !desc) {
+        head.querySelectorAll('button.tianji-market-sort-arrow').forEach((button) => button.remove());
+        [['asc', '↑', '从低到高'], ['desc', '↓', '从高到低']].forEach(([dir, arrow, direction]) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'tianji-market-sort-arrow';
+          button.setAttribute('data-tianji-market-sort', key);
+          button.setAttribute('data-tianji-market-dir', dir);
+          button.setAttribute('aria-label', `按${def.label}${direction}排序`);
+          button.setAttribute('aria-pressed', 'false');
+          button.title = `按${def.label}${direction}排序（再次点击恢复默认）`;
+          button.textContent = arrow;
+          head.appendChild(button);
+        });
+        asc = head.querySelector('button.tianji-market-sort-arrow[data-tianji-market-dir="asc"]');
+        desc = head.querySelector('button.tianji-market-sort-arrow[data-tianji-market-dir="desc"]');
+      }
+      const activeKey = marketSortState.key === key && marketSortState.dir;
+      asc.classList.toggle('is-active', activeKey === 'asc');
+      desc.classList.toggle('is-active', activeKey === 'desc');
+      asc.setAttribute('aria-pressed', activeKey === 'asc' ? 'true' : 'false');
+      desc.setAttribute('aria-pressed', activeKey === 'desc' ? 'true' : 'false');
+      head.setAttribute('aria-sort', activeKey === 'asc' ? 'ascending' : activeKey === 'desc' ? 'descending' : 'none');
+    });
+  }
+
+  function marketSortUpdateNote(win) {
+    const note = win.querySelector('.exchange-sort-note');
+    if (marketSortState.key) {
+      if (!note) return;
+      if (marketSortState.noteEl !== note) {
+        marketSortState.noteEl = note;
+        marketSortState.defaultNote = note.textContent || '';
+      }
+      const def = MARKET_SORT_COLUMNS[marketSortState.key];
+      const direction = marketSortState.dir === 'asc' ? '从低到高' : '从高到低';
+      const want = `按${def.label}${direction}排序（再次点击箭头恢复默认）`;
+      if (note.textContent !== want) note.textContent = want;
+    } else if (marketSortState.noteEl) {
+      if (marketSortState.noteEl.isConnected && marketSortState.defaultNote && marketSortState.noteEl.textContent !== marketSortState.defaultNote) {
+        marketSortState.noteEl.textContent = marketSortState.defaultNote;
+      }
+      marketSortState.noteEl = null;
+      marketSortState.defaultNote = '';
+    }
+  }
+
+  function marketSortResetDom(results) {
+    if (!results) return;
+    results.classList.remove('tianji-market-sorted');
+    results.style.removeProperty('display');
+    results.style.removeProperty('flex-direction');
+    results.querySelectorAll(':scope > .exchange-row.market-product').forEach((row) => row.style.removeProperty('order'));
+  }
+
+  /**
+   * 只调整 CSS order，不移动 React 管理的 DOM 节点；无报价的行无论升降序都排在最后，
+   * 相同价格保持游戏默认顺序。React 重绘列表后由定时 tick 自动补回排序。
+   */
+  function marketSortTick() {
+    const win = document.querySelector('.market-window');
+    if (!win) return;
+    const columns = win.querySelector('.exchange-columns');
+    const results = win.querySelector('.exchange-results');
+    if (!columns || !results) return;
+    vaultEnsureStyle();
+    marketSortEnsureHeaders(columns);
+    marketDecoratePills(win);
+
+    const state = marketSortState;
+    const rows = Array.from(results.querySelectorAll(':scope > .exchange-row.market-product'));
+    if (!state.key || !rows.length) {
+      if (state.domActive) {
+        marketSortResetDom(results);
+        state.domActive = false;
+      }
+      state.lastSignature = '';
+      state.lastFirst = null;
+      marketSortUpdateNote(win);
+      return;
+    }
+
+    const prices = rows.map((row) => marketPriceOf(row, state.key));
+    const signature = `${state.key}:${state.dir}|${rows.map((row, index) => `${row.dataset.itemId}=${prices[index]}`).join(';')}`;
+    if (state.domActive && state.lastSignature === signature && state.lastFirst === rows[0] && results.classList.contains('tianji-market-sorted')) {
+      marketSortUpdateNote(win);
+      return;
+    }
+
+    const sign = state.dir === 'asc' ? 1 : -1;
+    const ordered = rows.map((row, index) => ({ row, index, price: prices[index] }));
+    ordered.sort((a, b) => {
+      const aMissing = a.price == null;
+      const bMissing = b.price == null;
+      if (aMissing || bMissing) {
+        if (aMissing && bMissing) return a.index - b.index;
+        return aMissing ? 1 : -1;
+      }
+      if (a.price !== b.price) return (a.price - b.price) * sign;
+      return a.index - b.index;
+    });
+    results.classList.add('tianji-market-sorted');
+    ordered.forEach((entry, rank) => { entry.row.style.order = String(rank + 1); });
+    state.lastSignature = signature;
+    state.lastFirst = rows[0];
+    state.domActive = true;
+    marketSortUpdateNote(win);
+  }
+
+  document.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target.closest('button.tianji-market-sort-arrow') : null;
+    if (!target) return;
+    const key = target.getAttribute('data-tianji-market-sort');
+    const dir = target.getAttribute('data-tianji-market-dir');
+    if (!MARKET_SORT_COLUMNS[key] || (dir !== 'asc' && dir !== 'desc')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (marketSortState.key === key && marketSortState.dir === dir) {
+      marketSortState.key = '';
+      marketSortState.dir = '';
+    } else {
+      marketSortState.key = key;
+      marketSortState.dir = dir;
+    }
+    marketSortTick();
+  }, true);
+
   function mount() {
     if (!document.documentElement.contains(host)) document.documentElement.appendChild(host);
   }
@@ -3888,6 +4143,7 @@ const GEAR_SET_DEFS = {
   setInterval(vaultTick, 800);
   setInterval(vaultTooltipTick, 400);
   setInterval(gearCompareTick, 180);
+  setInterval(marketSortTick, 300);
   vaultLoadPrices();
   setTimeout(() => void checkCelebrations(), 4000);
   document.addEventListener('visibilitychange', () => {
