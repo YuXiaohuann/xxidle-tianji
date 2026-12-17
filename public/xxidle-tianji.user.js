@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.15
-// @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持同屏玩家仅显示组队同猎队友与天机阁站内同步
+// @version      0.8.20
+// @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持仓库悬停时以原生样式展示佩戴中装备、同屏玩家仅显示组队同猎队友与天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
 // @match        https://cdn.xxidle.com/*
@@ -30,7 +30,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.15';
+  const SCRIPT_VERSION = '0.8.20';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const gmGet = typeof GM_getValue === 'function' ? GM_getValue : null;
@@ -2223,7 +2223,7 @@
   const CELEBRATION_TIERS = { 1: '同喜喜帖', 2: '九州礼花', 3: '万仙天灯' };
   const GUARD_REMAINING_KEY = 'tianji-guard-remaining-v1';
   const GUARD_DAILY_LIMIT = 3;
-  const NOTIFY_DEFAULTS = { idle: true, idleSeconds: 60, farm: true, farmThreshold: 1, celebration: true, tribulation: true };
+  const NOTIFY_DEFAULTS = { idle: true, idleSeconds: 60, farm: true, farmThreshold: 1, celebration: true, tribulation: true, wornTooltip: true };
   let notifySettings = notifyReadSettings();
   let notifyStyleReady = false;
   let idleSince = 0;
@@ -2324,6 +2324,7 @@
         farmThreshold: Math.max(1, Math.min(99, Math.floor(Number(raw.farmThreshold) || 1))),
         celebration: raw.celebration !== false,
         tribulation: raw.tribulation !== false,
+        wornTooltip: raw.wornTooltip !== false,
       };
     } catch (e) {
       return { ...NOTIFY_DEFAULTS };
@@ -2441,6 +2442,8 @@
       '.tianji-notify-tribulation-empty{font-size:12px;color:var(--muted,#a89880)}',
       '.tianji-notify-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}',
       '.tianji-notify-actions [data-notify-status]{font-size:11px;color:var(--muted,#a89880)}',
+      '.tianji-notify-divider{height:1px;margin:16px 0 12px;background:var(--line-dim,#3a352a)}',
+      '.tianji-notify-subtitle{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--ink,#eedfbf)}',
       '.settings-tabs #tianji-notify-tab.on{color:var(--gold,#d6b06b);background:rgba(214,176,107,.12)}',
       '.settings-window.tianji-notify-ready .settings-tabs{gap:2px}',
       '.settings-window.tianji-notify-ready .settings-tabs button{padding-left:8px;padding-right:8px}',
@@ -2576,6 +2579,11 @@
         '  <button type="button" class="btn" data-notify-test>发送测试通知</button>',
         '  <button type="button" class="btn" data-notify-permission>允许通知</button>',
         '  <span data-notify-status></span>',
+        '</div>',
+        '<div class="tianji-notify-divider"></div>',
+        '<h4 class="tianji-notify-subtitle">装备显示</h4>',
+        '<div class="tianji-notify-list">',
+        '  <label><input type="checkbox" data-notify="wornTooltip"><span><b>佩戴装备附窗</b><small>悬停仓库里的战斗装备时，在旁边以原生样式显示身上同部位的装备详情</small></span></label>',
         '</div>',
       ].join('');
       content.after(panel);
@@ -2742,6 +2750,237 @@
   // ── Warehouse price sort ─────────────────────────────────────
   const VAULT_QUALITY_RANK = { ordinary: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4 };
   const VAULT_ITEM_PRICES = {"crucian_whisk":23,"carp_whisk":52,"trout_whisk":107,"inkscale_whisk":220,"cloud_scale_whisk":480,"dragon_fish_whisk":1050,"grass_fan":23,"cloud_fan":52,"reishi_fan":107,"ginseng_fan":220,"snow_lotus_fan":480,"lingzhi_fan":1050,"copper_seal":23,"iron_seal":52,"darkiron_seal":107,"purple_gold_seal":220,"geng_gold_seal":480,"xuanming_seal":1050,"bronze_crown":27,"iron_crown":53,"darkiron_crown":108,"purple_gold_crown":212,"geng_gold_crown":511,"xuanming_crown":1120,"bronze_greaves":25,"iron_greaves":55,"darkiron_greaves":110,"purple_gold_greaves":225,"geng_gold_greaves":500,"xuanming_greaves":1100,"beast_hide_boots":20,"hard_hide_boots":45,"spirit_hide_boots":90,"ancient_hide_boots":180,"cloud_hide_boots":400,"primal_hide_boots":880,"metal_essence":12,"wood_essence":12,"water_essence":12,"fire_essence":12,"earth_essence":12,"beast_hide":1,"hard_beast_hide":2,"spirit_beast_hide":3,"ancient_beast_hide":5,"cloud_beast_hide":8,"primal_beast_hide":12,"jade_slip_shard":8,"talisman_paper":2,"earth_talisman":7,"wood_talisman":7,"metal_talisman":7,"water_talisman":7,"fire_talisman":7,"heartwood_marrow":300,"magma_crystal":300,"frost_pearl":300,"xuan_technique_page":1,"stele_shard":150,"stele_core":1,"golden_plume":150,"roc_heart":1,"stele_guard":942,"stele_greaves":829,"stele_pendant":632,"plume_crown":707,"plume_boots":572,"wood_spirit_heart":1,"toad_fire_pellet":1,"imp_king_soul":1,"xuan_beast_core":1,"ancient_crown":1532,"heartwood_pendant":1457,"toadscale_guard":1602,"magma_greaves":1489,"frost_soul_boots":1397,"imp_king_cloak":1602,"xuan_beast_sword":1600,"xuan_beast_staff":1500,"xuan_beast_whisk":1450,"xuan_beast_fan":1450,"xuan_beast_seal":1500,"cloud_thunder_horn":450,"thunder_qilin_soul":1,"qilin_horn_crown":2482,"thunder_qilin_pendant":2288,"abyss_scale":450,"jiao_pearl":1,"jiao_scale_guard":2680,"tide_step_boots":2380,"thunder_ward_bead":1964,"realm_shard":20,"realm_pass_beiling":200,"boss_shard":15,"boss_pass_1":60,"boss_pass_2":100,"boss_pass_3":150,"cave_crystal":400,"unid_gear_0":15,"unid_gear_1":35,"unid_gear_2":80,"unid_gear_3":180,"unid_gear_4":400,"unid_gear_5":900,"appraisal_talisman":30,"jade_bag":1,"card_voucher_basic":1,"fortune_incense":1,"star_lock_talisman":1,"nascent_essence":1,"yangying_pill":209,"yangying_pill_degraded":105,"yuanying_advancement_pill":522,"yuanying_advancement_pill_degraded":261,"nascent_soul_pill":1420,"return_talisman":12,"swift_talisman_1":20,"blink_talisman":32,"swift_talisman_2":40,"light_step_dish_1":26,"light_step_dish_2":115,"qi_nurture_custard":22,"qi_nurture_congee":42,"qi_nurture_broth":85,"shanjun_claw":45,"shanjun_core":1,"jade_fang":50,"python_core":1,"crimson_fur":60,"ape_core":1,"fusang_twig":450,"fusang_heart":1,"flame_dragon_scale":450,"flame_dragon_core":1,"kunyue_slab":450,"kunyue_core":1,"chuxuan_core":1,"beiling_core":1,"jiuxiao_core":1,"cangyuan_core":1,"shanjun_guard":218,"shanjun_greaves":196,"jade_python_crown":230,"jade_python_boots":198,"crimson_ape_pendant":278,"chuxuan_sword":350,"chuxuan_staff":300,"chuxuan_whisk":270,"chuxuan_fan":270,"chuxuan_seal":300,"beiling_sword":940,"beiling_staff":840,"beiling_whisk":790,"beiling_fan":790,"beiling_seal":840,"yunlei_greaves":2450,"fusang_guard":2780,"fusang_boots":2320,"jiuxiao_sword":2680,"jiuxiao_staff":2400,"jiuxiao_whisk":2260,"jiuxiao_fan":2260,"jiuxiao_seal":2400,"flame_dragon_crown":2520,"flame_dragon_greaves":2450,"kunyue_pendant":2340,"kunyue_guard":2700,"cangyuan_sword":2700,"cangyuan_staff":2420,"cangyuan_whisk":2280,"cangyuan_fan":2280,"cangyuan_seal":2420,"unid_boss_shanjun":55,"unid_boss_python":55,"unid_boss_ape":110,"unid_boss_stele":240,"unid_boss_roc":240,"unid_boss_heartwood":280,"unid_boss_toad":280,"unid_boss_impking":280,"unid_boss_qilin":520,"unid_boss_fusang":520,"unid_boss_jiao":580,"unid_boss_flame_dragon":580,"unid_boss_kunyue":580,"ice_lord_crystal":650,"ice_lord_heart":1,"inscription_remnant":1,"ice_lord_guard":5800,"ice_lord_greaves":5200,"ice_lord_pendant":5000,"unid_boss_ice_lord":780,"jianmu_king_pith":650,"jianmu_king_heart":1,"xuanjian_core":1,"jianmu_king_crown":5200,"jianmu_king_boots":4400,"xuanjian_sword":5400,"xuanjian_staff":4700,"xuanjian_whisk":4400,"xuanjian_fan":4400,"xuanjian_seal":4700,"unid_boss_jianmu_king":780,"golden_peng_plume":700,"golden_peng_heart":1,"stone_ancestor_marrow":700,"stone_ancestor_heart":1,"xianyue_core":1,"golden_peng_crown":5600,"golden_peng_boots":4750,"stone_ancestor_guard":6260,"stone_ancestor_greaves":5620,"stone_ancestor_pendant":5400,"xianyue_sword":5830,"xianyue_staff":5080,"xianyue_whisk":4750,"xianyue_fan":4750,"xianyue_seal":5080,"unid_boss_golden_peng":840,"unid_boss_stone_ancestor":840,"flame_phoenix_plume":750,"flame_phoenix_heart":1,"taixu_jiao_scale":750,"taixu_jiao_heart":1,"lixu_core":1,"flame_phoenix_crown":6030,"flame_phoenix_boots":5100,"taixu_jiao_guard":6730,"taixu_jiao_greaves":6030,"taixu_jiao_pendant":5800,"lixu_sword":6260,"lixu_staff":5450,"lixu_whisk":5100,"lixu_fan":5100,"lixu_seal":5450,"unid_boss_flame_phoenix":900,"unid_boss_taixu_jiao":900,"ward_talisman":1,"pest_talisman":62,"rain_talisman":62,"frost_talisman":62,"quench_sand":28,"steel_sand":39,"dark_crystal_sand":63,"purple_gold_sand":110,"geng_gold_sand":200,"bronze_salve":18,"iron_salve":31,"darkiron_salve":62,"purple_gold_salve":130,"geng_gold_salve":288,"spirit_beast_bone":3,"purple_gold_ore":20,"ancient_sandalwood":20,"nineleaf_ginseng":20,"inkscale_fish":20,"purple_gold_ingot":64,"geng_gold_ore":45,"thunderstruck_wood":45,"snow_lotus":45,"cloud_scale_fish":45,"geng_gold_ingot":171,"geng_gold_pickaxe":426,"geng_gold_axe":426,"geng_gold_sickle":426,"geng_gold_rod":426,"geng_gold_spell_sword":667,"thunder_wood_staff":400,"geng_gold_guard":753,"cloud_bone_charm":308,"xuanming_ore":95,"jianmu_wood":95,"taixu_lingzhi":95,"xuanming_dragon_fish":95,"xuanming_ingot":365,"xuanming_sand":420,"xuanming_salve":612,"xuanming_pickaxe":910,"xuanming_axe":910,"xuanming_sickle":910,"xuanming_rod":910,"xuanming_spell_sword":1460,"jianmu_staff":880,"xuanming_guard":1650,"primal_bone_charm":680,"primal_beast_bone":12,"purple_gold_pickaxe":163,"purple_gold_axe":163,"purple_gold_sickle":163,"purple_gold_rod":163,"purple_gold_spell_sword":273,"sandalwood_spirit_staff":176,"purple_gold_guard":282,"ancient_bone_charm":137,"red_reishi_health_pill":53,"red_reishi_health_pill_degraded":27,"red_reishi_mana_pill":53,"red_reishi_mana_pill_degraded":27,"foundation_health_pill":33,"foundation_health_pill_degraded":17,"spirit_gathering_pill":31,"spirit_gathering_pill_degraded":16,"golden_core_health_pill":73,"golden_core_health_pill_degraded":37,"golden_core_mana_pill":70,"golden_core_mana_pill_degraded":35,"ginseng_inkscale_soup":55,"cloud_fish_lotus_soup":120,"cloud_beast_bone":8,"ancient_beast_bone":5,"darkiron_spell_sword":142,"bamboo_spirit_staff":92,"darkiron_guard":141,"spirit_bone_charm":72,"hard_beast_bone":2,"iron_spell_sword":69,"birch_spirit_staff":47,"iron_guard":66,"hard_bone_charm":36,"beast_bone":1,"beast_bone_charm":18,"health_pill":10,"health_pill_degraded":5,"mana_pill":10,"mana_pill_degraded":5,"bronze_spell_sword":36,"wood_spirit_staff":19,"bronze_guard":33,"wood_charm":16,"darkiron_ore":9,"bamboo":9,"red_reishi":9,"silver_trout":9,"darkiron_ingot":32,"darkiron_pickaxe":82,"darkiron_axe":82,"darkiron_sickle":82,"darkiron_rod":82,"reishi_trout_soup":35,"copper_ore":2,"tin_ore":3,"iron_ore":5,"cinnabar":12,"grass_silk":6,"cloud_silk":15,"reishi_silk":27,"ginseng_silk":60,"lotus_silk":135,"lingzhi_silk":285,"sword_whetstone":100,"qiankun_pouch_1":116,"qiankun_pouch_2":214,"qiankun_pouch_3":342,"qiankun_pouch_4":688,"qiankun_pouch_5":1462,"qiankun_pouch_6":2994,"stump_stool":24,"potted_pine":28,"cloud_flower_planter":90,"silk_screen":140,"bamboo_lantern":153,"sandalwood_desk":380,"snow_lotus_vat":540,"bronze_lamp":60,"iron_censer":120,"darkiron_cauldron":256,"purple_gold_crane":384,"geng_gold_chimes":864,"bronze_ingot":10,"bronze_pickaxe":25,"pine_log":2,"birch_log":5,"bronze_axe":27,"iron_ingot":15,"sect_token":300,"iron_pickaxe":40,"iron_axe":43,"spirit_grass":2,"cloud_flower":5,"spirit_grass_seed":5,"cloud_flower_seed":10,"red_reishi_spore":15,"nineleaf_ginseng_seed":30,"snow_lotus_seed":75,"spirit_grain_seed":6,"spirit_greens_seed":14,"spirit_mushroom_spore":25,"spirit_grain":2,"spirit_greens":7,"spirit_mushroom":16,"quick_fertilizer":3,"rich_fertilizer":12,"pest_powder":45,"chicken_egg":1,"chicken_meat":1,"goose_egg":2,"goose_meat":2,"silkie_egg":3,"silkie_meat":3,"pheasant_egg":5,"pheasant_meat":5,"snowcock_egg":8,"snowcock_meat":8,"sheep_milk":1,"sheep_meat":1,"cow_milk":2,"cow_meat":2,"camel_milk":3,"camel_meat":3,"deer_milk":5,"deer_meat":5,"yak_milk":8,"yak_meat":8,"manure":1,"crucian":2,"spirit_carp":5,"white_minnow":2,"green_shrimp":2,"mandarin_fish":5,"yellow_catfish":5,"moon_catfish":9,"jade_eel":9,"pool_turtle":20,"wood_loach":20,"thunder_eel":45,"snow_newt":45,"rain_perch":5,"fog_catfish":20,"snow_salmon":45,"moon_koi":130,"ancient_sturgeon":400,"kun_fry":1350,"golden_toad":130,"hidden_jiao":400,"dragon_carp":1350,"creek_barbel":5,"redfin_chub":5,"stone_crab":5,"flood_barb":5,"reed_bream":9,"snakehead":9,"paddy_eel":9,"mudskipper":9,"lenok":20,"taimen":20,"rock_catfish":20,"thaw_icefish":20,"peach_jellyfish":100,"mossback_turtle":180,"frost_dragonfish":400,"bran_bait":1,"shrimp_bait":1,"meat_bait":1,"fish_fry":1,"beast_meat":1,"hard_beast_meat":2,"spirit_beast_meat":3,"ancient_beast_meat":5,"cloud_beast_meat":8,"primal_beast_meat":12,"bronze_sickle":27,"bronze_rod":27,"iron_sickle":43,"iron_rod":43,"grilled_crucian":6,"spirit_carp_soup":21,"bone_crucian_broth":6,"hardbone_carp_soup":18,"spiritbone_trout_stew":30,"ancientbone_inkscale_stew":50,"grass_carp_congee":18,"cloud_trout_congee":32,"reishi_inkscale_congee":52,"cloudbone_cloudscale_stew":95,"lotus_cloudscale_congee":175,"grass_braised_meat":6,"cloud_hard_meat_soup":15,"reishi_spirit_meat_pot":23,"ginseng_ancient_meat_stew":34,"lotus_cloud_meat_soup":70,"taixu_primal_meat_soup":140,"crispy_white_minnow":12,"salt_pepper_shrimp":12,"beggars_chicken":12,"hand_pulled_mutton":12,"squirrel_mandarin_fish":42,"sour_soup_catfish":36,"steamed_rain_perch":36,"greens_beef_broth":36,"roast_goose":30,"braised_moon_catfish":60,"charcoal_jade_eel":70,"camel_mushroom_broth":64,"silkie_mushroom_stew":46,"turtle_and_chicken":104,"fog_catfish_pot":100,"loach_in_mushroom":110,"pheasant_egg_custard":68,"seared_venison":100,"thunderfire_eel":190,"lotus_salmon_congee":350,"snow_newt_broth":240,"lotus_snowcock_stew":350,"yak_hotpot":140,"koi_scale_broth":171,"golden_toad_feast":171,"ancient_pool_sashimi":260,"jiao_dragon_broth":260,"kunpeng_feast":439,"dragon_rise_feast":439,"meridian_pill":300,"marrow_pill":2500,"pill_residue":4,"qi_pill":10,"qi_advancement_pill":20,"qi_advancement_pill_degraded":10,"qi_pill_degraded":5,"essence_pill":27,"zhuji_advancement_pill":60,"zhuji_advancement_pill_degraded":30,"foundation_pill":400,"essence_pill_degraded":13,"ningyuan_pill":93,"ningyuan_pill_degraded":47,"jindan_advancement_pill":232,"jindan_advancement_pill_degraded":116,"golden_core_pill":1200};
+  // ── Warehouse gear comparison ─────────────────────────────────
+  // 装备基础数据来自 src/data/game-data.json 的 items[].gear（名称、部位、基础属性、效用）。
+  // 以下三项由当前客户端的物品库/词条表整理而来；耐久与强化从物品编码解析，游戏更新装备或词条定义后需要同步。
+  const GEAR_ITEM_DATA = {
+    "crucian_whisk": {"name":"灵鲫拂尘","description":"拿灵鲫的鳍须扎成的尘尾，甩起来还带点河腥味，好在够灵巧。","unit":"柄","salePrice":22,"slot":"weapon","realm":"ningqi","stage":1,"stats":{"attack":7,"mana":15,"accuracy":10},"tier":0,"intervalMs":2700,"element":"water"},
+    "carp_whisk": {"name":"灵鲤拂尘","description":"灵鲤鳞片缀满尘尾，一甩一片水光，晃得妖兽睁不开眼。","unit":"柄","salePrice":49,"slot":"weapon","realm":"ningqi","stage":3,"stats":{"attack":12,"mana":22,"accuracy":15},"tier":1,"intervalMs":2700,"element":"water"},
+    "trout_whisk": {"name":"银鳟拂尘","description":"银鳟的尾鳍细如丝，拂过之处水汽凝珠，出手比看上去要准。","unit":"柄","salePrice":102,"slot":"weapon","realm":"ningqi","stage":6,"stats":{"attack":18,"mana":37,"accuracy":20},"tier":2,"intervalMs":2500,"element":"water"},
+    "inkscale_whisk": {"name":"墨鳞拂尘","description":"墨鳞鱼的黑鳞压成尘尾，静时像一汪深潭，动时却掀得起暗流。","unit":"柄","salePrice":209,"slot":"weapon","realm":"zhuji","stage":3,"stats":{"attack":26,"mana":52,"accuracy":26},"tier":3,"intervalMs":2500,"element":"water"},
+    "cloud_scale_whisk": {"name":"云鳞拂尘","description":"云池里钓上的云鳞鱼，银尾扎成拂尘，挥动时像拨开一层云雾。","unit":"柄","salePrice":456,"slot":"weapon","realm":"jindan","stage":3,"stats":{"attack":36,"mana":73,"accuracy":36},"tier":4,"intervalMs":2400,"element":"water"},
+    "dragon_fish_whisk": {"name":"龙鱼拂尘","description":"北冥玄渊钓上的玄冥龙鱼，须鳍扎成尘尾，一甩便卷起一阵冰冷的暗潮。","unit":"柄","salePrice":998,"slot":"weapon","realm":"yuanying","stage":1,"stats":{"attack":50,"mana":102,"accuracy":50},"tier":5,"intervalMs":2300,"element":"water"},
+    "grass_fan": {"name":"灵草扇","description":"几把灵草编成的扇面，扇一下就冒火星，用久了扇骨都熏黑了。","unit":"把","salePrice":22,"slot":"weapon","realm":"ningqi","stage":1,"stats":{"attack":11,"mana":10},"tier":0,"intervalMs":3000,"element":"fire"},
+    "cloud_fan": {"name":"云花扇","description":"云花瓣层层叠成扇面，扇出的火带着花香，烧起来却一点不客气。","unit":"把","salePrice":49,"slot":"weapon","realm":"ningqi","stage":3,"stats":{"attack":16,"mana":15},"tier":1,"intervalMs":2900,"element":"fire"},
+    "reishi_fan": {"name":"赤芝扇","description":"赤芝扇面红得像烧着的炭，扇得慢，一扇下去火舌却卷得老高。","unit":"把","salePrice":102,"slot":"weapon","realm":"ningqi","stage":6,"stats":{"attack":25,"mana":30},"tier":2,"intervalMs":2600,"element":"fire"},
+    "ginseng_fan": {"name":"九叶扇","description":"九片参叶各炼一道火纹，扇面一展，九道火光一齐亮起。","unit":"把","salePrice":209,"slot":"weapon","realm":"zhuji","stage":3,"stats":{"attack":33,"mana":31},"tier":3,"intervalMs":2600,"element":"fire"},
+    "snow_lotus_fan": {"name":"雪莲扇","description":"雪线上采来的雪莲做扇面，看着冰清玉洁，扇出的却是最烈的火。","unit":"把","salePrice":456,"slot":"weapon","realm":"jindan","stage":3,"stats":{"attack":46,"mana":43},"tier":4,"intervalMs":2500,"element":"fire"},
+    "lingzhi_fan": {"name":"太虚芝扇","description":"太虚灵芝的菌盖层层压成扇面，扇骨用建木神檀，一扇出去，火里像有云纹在转。","unit":"把","salePrice":998,"slot":"weapon","realm":"yuanying","stage":1,"stats":{"attack":64,"mana":60},"tier":5,"intervalMs":2400,"element":"fire"},
+    "copper_seal": {"name":"赤铜印","description":"铁匠铺学徒的练手之作，印面歪了半分，砸在妖兽头上一样疼。","unit":"方","salePrice":22,"slot":"weapon","realm":"ningqi","stage":1,"stats":{"attack":8,"mana":10,"health":20},"tier":0,"intervalMs":2800,"element":"earth"},
+    "iron_seal": {"name":"精铁印","description":"方方正正一块精铁，印纽上蹲着一只小兽，压在掌心很踏实。","unit":"方","salePrice":49,"slot":"weapon","realm":"ningqi","stage":3,"stats":{"attack":12,"mana":15,"health":30},"tier":1,"intervalMs":2800,"element":"earth"},
+    "darkiron_seal": {"name":"玄铁印","description":"玄铁印沉得像座小山，祭出去时，脚下的土都跟着往下陷。","unit":"方","salePrice":102,"slot":"weapon","realm":"ningqi","stage":6,"stats":{"attack":19,"mana":18,"health":45},"tier":2,"intervalMs":2700,"element":"earth"},
+    "purple_gold_seal": {"name":"紫金印","description":"印底刻着若木古祠的旧篆，盖在地上，印子半天都不散。","unit":"方","salePrice":209,"slot":"weapon","realm":"zhuji","stage":3,"stats":{"attack":27,"mana":31,"health":64},"tier":3,"intervalMs":2600,"element":"earth"},
+    "geng_gold_seal": {"name":"庚金印","description":"庚金铸印，四角各压一缕雷纹，落地如山崩，持印的人却稳如磐石。","unit":"方","salePrice":456,"slot":"weapon","realm":"jindan","stage":3,"stats":{"attack":38,"mana":43,"health":90},"tier":4,"intervalMs":2500,"element":"earth"},
+    "xuanming_seal": {"name":"玄冥印","description":"玄冥星铁铸印，印面寒光内敛，落下时连冻土都震得发响。","unit":"方","salePrice":998,"slot":"weapon","realm":"yuanying","stage":1,"stats":{"attack":53,"mana":60,"health":126},"tier":5,"intervalMs":2400,"element":"earth"},
+    "bronze_crown": {"name":"青铜冠","description":"青铜箍里垫着晒干的灵草，戴久了头脑清明，服丹也不那么燥。","unit":"顶","salePrice":26,"slot":"head","realm":"ningqi","stage":1,"stats":{"accuracy":5},"tier":0,"utility":{"pillToxicity":0.1}},
+    "iron_crown": {"name":"铁纹冠","description":"冠沿嵌着一片玉简残片，残文时隐时现，盯久了眼神都准了些。","unit":"顶","salePrice":50,"slot":"head","realm":"ningqi","stage":3,"stats":{"accuracy":8},"tier":1,"utility":{"pillToxicity":0.15}},
+    "darkiron_crown": {"name":"玄铁冠","description":"冠里衬着赤芝粉，丹毒刚泛上来，就被压了回去。","unit":"顶","salePrice":103,"slot":"head","realm":"ningqi","stage":6,"stats":{"accuracy":12},"tier":2,"utility":{"pillToxicity":0.2}},
+    "purple_gold_crown": {"name":"紫金冠","description":"冠上的九叶参纹样像是活的，戴上它，连自己的心跳都听得清。","unit":"顶","salePrice":201,"slot":"head","realm":"zhuji","stage":3,"stats":{"accuracy":16},"tier":3,"utility":{"pillToxicity":0.25}},
+    "geng_gold_crown": {"name":"庚金冠","description":"冠顶一朵雪莲含着寒气，丹火再旺，额头上也是凉的。","unit":"顶","salePrice":485,"slot":"head","realm":"jindan","stage":3,"stats":{"accuracy":22},"tier":4,"utility":{"pillToxicity":0.3}},
+    "xuanming_crown": {"name":"玄冥冠","description":"玄冥星铁打成的冠，内衬太虚灵芝粉，丹气一上头就被压得服服帖帖。","unit":"顶","salePrice":1064,"slot":"head","realm":"yuanying","stage":1,"stats":{"accuracy":31},"tier":5,"utility":{"pillToxicity":0.35}},
+    "bronze_greaves": {"name":"青铜护腿","description":"青铜片钉在兽皮上，走起路来叮当响，妖兽隔着老远就知道你来了。","unit":"副","salePrice":24,"slot":"legs","realm":"ningqi","stage":1,"stats":{"health":35},"tier":0},
+    "iron_greaves": {"name":"铁纹护腿","description":"坚兽皮衬底，铁片压纹，挨上一爪也只是留道白印。","unit":"副","salePrice":52,"slot":"legs","realm":"ningqi","stage":3,"stats":{"health":50},"tier":1},
+    "darkiron_greaves": {"name":"玄铁护腿","description":"玄铁护腿沉得很，穿着它往那儿一站，比什么都扛打。","unit":"副","salePrice":105,"slot":"legs","realm":"ningqi","stage":6,"stats":{"health":75},"tier":2},
+    "purple_gold_greaves": {"name":"紫金护腿","description":"古兽皮鞣足七七四十九天，配上紫金甲片，穿着的人气血都旺几分。","unit":"副","salePrice":214,"slot":"legs","realm":"zhuji","stage":3,"stats":{"health":105},"tier":3},
+    "geng_gold_greaves": {"name":"庚金护腿","description":"云兽皮轻如云，庚金片硬如铁，两样合在一处，腿脚稳当，气血也足。","unit":"副","salePrice":475,"slot":"legs","realm":"jindan","stage":3,"stats":{"health":147},"tier":4},
+    "xuanming_greaves": {"name":"玄冥护腿","description":"荒兽皮作衬，玄冥星铁作甲，冷硬如冰，穿上它气血翻涌也稳得住。","unit":"副","salePrice":1045,"slot":"legs","realm":"yuanying","stage":1,"stats":{"health":206},"tier":5},
+    "beast_hide_boots": {"name":"兽皮靴","description":"粗针大线缝的兽皮靴，鞋底垫着灵松木片，走山路不硌脚。","unit":"双","salePrice":19,"slot":"feet","realm":"ningqi","stage":1,"stats":{"evasion":3},"tier":0,"utility":{"speed":0.03}},
+    "hard_hide_boots": {"name":"坚皮靴","description":"坚兽皮靴面上了油，雨天不透水，跑起来也不打滑。","unit":"双","salePrice":43,"slot":"feet","realm":"ningqi","stage":3,"stats":{"evasion":4},"tier":1,"utility":{"speed":0.04}},
+    "spirit_hide_boots": {"name":"灵皮靴","description":"灵兽皮靴落地无声，猎户最爱穿它，妖兽扑过来时往旁边一闪就是。","unit":"双","salePrice":86,"slot":"feet","realm":"ningqi","stage":6,"stats":{"evasion":6},"tier":2,"utility":{"speed":0.05}},
+    "ancient_hide_boots": {"name":"古皮靴","description":"古兽皮又韧又轻，穿着它在林子里走一整天，脚底还是干的。","unit":"双","salePrice":171,"slot":"feet","realm":"zhuji","stage":3,"stats":{"evasion":8},"tier":3,"utility":{"speed":0.06}},
+    "cloud_hide_boots": {"name":"云兽皮靴","description":"云兽皮靴踩在地上像踩着云，旁人只看见一道影子过去。","unit":"双","salePrice":380,"slot":"feet","realm":"jindan","stage":3,"stats":{"evasion":11},"tier":4,"utility":{"speed":0.07}},
+    "primal_hide_boots": {"name":"荒兽皮靴","description":"荒兽皮靴底垫着建木神檀片，踏冰不滑，走过之处只留一道淡影。","unit":"双","salePrice":836,"slot":"feet","realm":"yuanying","stage":1,"stats":{"evasion":15},"tier":5,"utility":{"speed":0.08}},
+    "stele_guard": {"name":"碑纹甲","description":"从断碑石傀身上剥下的碑石缀成，石缝里还刻着半句没人认得的碑文。","unit":"件","salePrice":895,"slot":"armour","realm":"zhuji","stage":3,"stats":{"defence":31,"health":36},"tier":3,"bossSet":"beiling"},
+    "stele_greaves": {"name":"碑纹护腿","description":"护腿上嵌着断碑碎屑，穿上它的人像脚下生了根，石傀都推不动。","unit":"副","salePrice":788,"slot":"legs","realm":"zhuji","stage":3,"stats":{"health":105},"tier":3,"bossSet":"beiling"},
+    "stele_pendant": {"name":"碑心佩","description":"断碑石傀的碑心磨成的佩，首领的气浪扑到身前，像撞上一堵看不见的碑。","unit":"枚","salePrice":600,"slot":"accessory","realm":"zhuji","stage":3,"stats":{"health":16},"tier":3,"utility":{"recovery":0.1},"bossSet":"beiling"},
+    "plume_crown": {"name":"金翎冠","description":"金翎雕王的翎羽插在冠后，戴着它看首领，总能一眼瞧见破绽。","unit":"顶","salePrice":672,"slot":"head","realm":"zhuji","stage":3,"stats":{"accuracy":16},"tier":3,"utility":{"pillToxicity":0.25},"bossSet":"beiling"},
+    "plume_boots": {"name":"金翎履","description":"鞋帮缀着金翎，被定住时翎羽一抖，脚下就松了。","unit":"双","salePrice":543,"slot":"feet","realm":"zhuji","stage":3,"stats":{"evasion":7},"tier":3,"utility":{"speed":0.06},"bossSet":"beiling"},
+    "ancient_crown": {"name":"古木冠","description":"古木心髓雕成的冠里藏着回春之气，丹药入口，药力涌得格外快。","unit":"顶","salePrice":1455,"slot":"head","realm":"zhuji","stage":6,"stats":{"accuracy":18},"tier":3,"utility":{"pillToxicity":0.25},"bossSet":"xuanshou"},
+    "heartwood_pendant": {"name":"木心佩","description":"古木心的木灵心雕成，伤口会像树皮一样，慢慢长拢。","unit":"枚","salePrice":1384,"slot":"accessory","realm":"zhuji","stage":6,"stats":{"health":18},"tier":3,"utility":{"recovery":0.1},"bossSet":"xuanshou"},
+    "toadscale_guard": {"name":"蟾鳞甲","description":"炎髓蟾的鳞片烧不化、烫不透，穿着它踩过熔浆，脚底只是有点热。","unit":"件","salePrice":1522,"slot":"armour","realm":"zhuji","stage":6,"stats":{"defence":39,"health":29},"tier":3,"bossSet":"xuanshou"},
+    "magma_greaves": {"name":"炎髓护腿","description":"炎髓晶在护腿里一直温着，冰封裹不住，蟾腹里也待不久。","unit":"副","salePrice":1415,"slot":"legs","realm":"zhuji","stage":6,"stats":{"health":116},"tier":3,"bossSet":"xuanshou"},
+    "frost_soul_boots": {"name":"寒魄履","description":"寒魄珠嵌在鞋底，冷惯了的脚，再冷也冻不住。","unit":"双","salePrice":1327,"slot":"feet","realm":"zhuji","stage":6,"stats":{"evasion":9},"tier":3,"utility":{"speed":0.06},"bossSet":"xuanshou"},
+    "imp_king_cloak": {"name":"魈王裘","description":"雪魈王的白裘，小妖闻到王的气味，扑上来时都先怯了三分。","unit":"件","salePrice":1522,"slot":"armour","realm":"zhuji","stage":6,"stats":{"defence":39,"health":29},"tier":3,"bossSet":"xuanshou"},
+    "xuan_beast_sword": {"name":"玄兽剑","description":"剑格里嵌着一枚玄兽灵核，剑身时冷时热，像是那头兽还没死透。","unit":"把","salePrice":1520,"slot":"weapon","realm":"zhuji","stage":6,"stats":{"attack":29,"mana":28,"accuracy":57},"tier":3,"intervalMs":2200,"element":"metal","bossSet":"xuanshou"},
+    "xuan_beast_staff": {"name":"玄兽杖","description":"杖头缠着玄兽的筋，灵核在里头微微跳动，握紧时有股野性往上冲。","unit":"把","salePrice":1425,"slot":"weapon","realm":"zhuji","stage":6,"stats":{"attack":29,"mana":68},"tier":3,"intervalMs":2800,"element":"wood","bossSet":"xuanshou"},
+    "xuan_beast_whisk": {"name":"玄兽拂尘","description":"尘尾里混着玄兽的鬃毛，拂过时带起一阵兽吼似的风声。","unit":"柄","salePrice":1378,"slot":"weapon","realm":"zhuji","stage":6,"stats":{"attack":29,"mana":57,"accuracy":29},"tier":3,"intervalMs":2500,"element":"water","bossSet":"xuanshou"},
+    "xuan_beast_fan": {"name":"玄兽扇","description":"扇骨是玄兽的肋骨磨成的，扇面一展，灵核的火光从骨缝里透出来。","unit":"把","salePrice":1378,"slot":"weapon","realm":"zhuji","stage":6,"stats":{"attack":36,"mana":34},"tier":3,"intervalMs":2600,"element":"fire","bossSet":"xuanshou"},
+    "xuan_beast_seal": {"name":"玄兽印","description":"印纽雕成玄兽伏地的模样，灵核压在印底，祭出时连大地都低吼一声。","unit":"方","salePrice":1425,"slot":"weapon","realm":"zhuji","stage":6,"stats":{"attack":30,"mana":34,"health":70},"tier":3,"intervalMs":2600,"element":"earth","bossSet":"xuanshou"},
+    "qilin_horn_crown": {"name":"麟角冠","description":"云雷麟的断角磨成冠饰，角尖上偶尔还跳出一点电光。","unit":"顶","salePrice":2358,"slot":"head","realm":"jindan","stage":4,"stats":{"accuracy":24},"tier":4,"utility":{"pillToxicity":0.3},"bossSet":"yunlei"},
+    "thunder_qilin_pendant": {"name":"雷麟佩","description":"雷麟精魄封在佩里，首领的风雷扑面而来时，它总比你先醒一步。","unit":"枚","salePrice":2174,"slot":"accessory","realm":"jindan","stage":4,"stats":{"health":24},"tier":4,"utility":{"recovery":0.12},"bossSet":"yunlei"},
+    "jiao_scale_guard": {"name":"蛟鳞甲","description":"渊蛟鳞一片压一片缀成的甲，潮水扑来时人像钉在原地。","unit":"件","salePrice":2546,"slot":"armour","realm":"jindan","stage":7,"stats":{"defence":54,"health":40},"tier":4,"bossSet":"cangyuan"},
+    "tide_step_boots": {"name":"踏浪履","description":"蛟珠磨粉调进鞋底的漆里，踩过寒水也不觉得冷。","unit":"双","salePrice":2261,"slot":"feet","realm":"jindan","stage":7,"stats":{"evasion":12},"tier":4,"utility":{"speed":0.07},"bossSet":"cangyuan"},
+    "thunder_ward_bead": {"name":"避雷珠","description":"云雷角炼成的珠子，里面滚着一团驯服的雷，渡劫时天雷落下，它先替你接住一些。","unit":"枚","salePrice":1866,"slot":"accessory","realm":"jindan","stage":5,"stats":{"health":30},"tier":4,"utility":{"recovery":0.1,"tribulationGuard":0.2}},
+    "shanjun_guard": {"name":"山君护甲","description":"以山君铁爪压纹缀成的重甲，山林野兽扑咬上来只觉铁骨难伤。","unit":"件","salePrice":207,"slot":"armour","realm":"ningqi","stage":4,"stats":{"defence":19,"health":14},"tier":1,"bossSet":"chuxuan"},
+    "shanjun_greaves": {"name":"山君护腿","description":"虎筋衬底、铁爪护膝，山风再猛也吹不动下盘。","unit":"副","salePrice":186,"slot":"legs","realm":"ningqi","stage":4,"stats":{"health":56},"tier":1,"bossSet":"chuxuan"},
+    "jade_python_crown": {"name":"碧鳞冠","description":"碧鳞毒牙镶在冠额，寒芒一闪便能看清妖兽护体薄处。","unit":"顶","salePrice":219,"slot":"head","realm":"ningqi","stage":5,"stats":{"accuracy":10},"tier":1,"utility":{"pillToxicity":0.16},"bossSet":"chuxuan"},
+    "jade_python_boots": {"name":"毒蟒履","description":"蟒鳞柔韧滑溜，踏入泥沼或缠藤也能顺势脱身。","unit":"双","salePrice":188,"slot":"feet","realm":"ningqi","stage":5,"stats":{"evasion":5},"tier":1,"utility":{"speed":0.045},"bossSet":"chuxuan"},
+    "crimson_ape_pendant": {"name":"赤岩坠","description":"赤岩妖核磨成炽红玉坠，佩在胸前，首领气浪拍来也减了几分燥烈。","unit":"枚","salePrice":264,"slot":"accessory","realm":"ningqi","stage":6,"stats":{"health":14},"tier":2,"utility":{"recovery":0.09},"bossSet":"chuxuan"},
+    "chuxuan_sword": {"name":"初玄剑","description":"嵌着初玄灵核的玄铁剑，剑锋专斩失衡妖兽的要害。","unit":"把","salePrice":333,"slot":"weapon","realm":"ningqi","stage":6,"stats":{"attack":19,"mana":20,"accuracy":43},"tier":2,"intervalMs":2300,"element":"metal","bossSet":"chuxuan"},
+    "chuxuan_staff": {"name":"初玄杖","description":"青竹杖身镶嵌初玄灵核，灵气随兽魂脉动而涨。","unit":"把","salePrice":285,"slot":"weapon","realm":"ningqi","stage":6,"stats":{"attack":20,"mana":49},"tier":2,"intervalMs":2900,"element":"wood","bossSet":"chuxuan"},
+    "chuxuan_whisk": {"name":"初玄拂尘","description":"银鳟尾丝绞入初玄灵核，一挥之间暗流破绽毕现。","unit":"柄","salePrice":257,"slot":"weapon","realm":"ningqi","stage":6,"stats":{"attack":20,"mana":40,"accuracy":22},"tier":2,"intervalMs":2500,"element":"water","bossSet":"chuxuan"},
+    "chuxuan_fan": {"name":"初玄扇","description":"赤芝扇骨压着初玄灵核，妖兽失势时扇风便化烈焰。","unit":"把","salePrice":257,"slot":"weapon","realm":"ningqi","stage":6,"stats":{"attack":27,"mana":32},"tier":2,"intervalMs":2600,"element":"fire","bossSet":"chuxuan"},
+    "chuxuan_seal": {"name":"初玄印","description":"玄铁厚印封着初玄灵核，砸在失衡首领身上格外沉重。","unit":"方","salePrice":285,"slot":"weapon","realm":"ningqi","stage":6,"stats":{"attack":21,"mana":20,"health":49},"tier":2,"intervalMs":2700,"element":"earth","bossSet":"chuxuan"},
+    "beiling_sword": {"name":"碑翎剑","description":"碑纹铭刃、金翎饰格，斩向护盾与减伤护体时锋芒不减反增。","unit":"把","salePrice":893,"slot":"weapon","realm":"zhuji","stage":3,"stats":{"attack":27,"mana":26,"accuracy":54},"tier":3,"intervalMs":2200,"element":"metal","bossSet":"beiling"},
+    "beiling_staff": {"name":"碑翎杖","description":"古檀杖首悬着碑翎灵核，灵纹能轻易蚀穿首领石盾。","unit":"把","salePrice":798,"slot":"weapon","realm":"zhuji","stage":3,"stats":{"attack":27,"mana":64},"tier":3,"intervalMs":2800,"element":"wood","bossSet":"beiling"},
+    "beiling_whisk": {"name":"碑翎拂尘","description":"墨鳞尘丝缠着碑翎灵核，水纹顺着护体缝隙直钻进去。","unit":"柄","salePrice":751,"slot":"weapon","realm":"zhuji","stage":3,"stats":{"attack":27,"mana":54,"accuracy":27},"tier":3,"intervalMs":2500,"element":"water","bossSet":"beiling"},
+    "beiling_fan": {"name":"碑翎扇","description":"九叶扇面绘着破阵碑文，扇出的真火专克护盾。","unit":"把","salePrice":751,"slot":"weapon","realm":"zhuji","stage":3,"stats":{"attack":34,"mana":32},"tier":3,"intervalMs":2600,"element":"fire","bossSet":"beiling"},
+    "beiling_seal": {"name":"碑翎印","description":"紫金碑印镇着碑翎灵核，一印砸落连坚固护体也要震裂。","unit":"方","salePrice":798,"slot":"weapon","realm":"zhuji","stage":3,"stats":{"attack":28,"mana":32,"health":66},"tier":3,"intervalMs":2600,"element":"earth","bossSet":"beiling"},
+    "yunlei_greaves": {"name":"云雷护腿","description":"云雷角片缀成雷纹护胫，面对连锁电弧与溅射雷光尤为从容。","unit":"副","salePrice":2328,"slot":"legs","realm":"jindan","stage":4,"stats":{"health":162},"tier":4,"bossSet":"yunlei"},
+    "fusang_guard": {"name":"扶桑灵甲","description":"扶桑灵枝编络成甲，木气绵绵不绝，能化解灼烧与剧毒持续伤势。","unit":"件","salePrice":2641,"slot":"armour","realm":"jindan","stage":4,"stats":{"defence":53,"health":40},"tier":4,"bossSet":"yunlei"},
+    "fusang_boots": {"name":"青羽灵履","description":"轻若扶桑青叶的灵履，闪开首领范围预警的刹那周身灵气骤然一振。","unit":"双","salePrice":2204,"slot":"feet","realm":"jindan","stage":4,"stats":{"evasion":12},"tier":4,"utility":{"speed":0.07},"bossSet":"yunlei"},
+    "jiuxiao_sword": {"name":"九霄剑","description":"庚金剑身纳九霄雷木之气，破势或打断首领读条时剑意骤回。","unit":"把","salePrice":2546,"slot":"weapon","realm":"jindan","stage":4,"stats":{"attack":39,"mana":38,"accuracy":78},"tier":4,"intervalMs":2200,"element":"metal","bossSet":"yunlei"},
+    "jiuxiao_staff": {"name":"九霄杖","description":"雷击木与九霄灵核共鸣，破势之际灵机自转，法诀再发更快。","unit":"把","salePrice":2280,"slot":"weapon","realm":"jindan","stage":4,"stats":{"attack":39,"mana":93},"tier":4,"intervalMs":2800,"element":"wood","bossSet":"yunlei"},
+    "jiuxiao_whisk": {"name":"九霄拂尘","description":"云鳞银尾裹着九霄灵核，打断强敌蓄势后回气如风。","unit":"柄","salePrice":2147,"slot":"weapon","realm":"jindan","stage":4,"stats":{"attack":39,"mana":79,"accuracy":39},"tier":4,"intervalMs":2400,"element":"water","bossSet":"yunlei"},
+    "jiuxiao_fan": {"name":"九霄扇","description":"雪莲扇面隐有云雷扶桑双纹，破势后炽风顺势再起。","unit":"把","salePrice":2147,"slot":"weapon","realm":"jindan","stage":4,"stats":{"attack":50,"mana":46},"tier":4,"intervalMs":2500,"element":"fire","bossSet":"yunlei"},
+    "jiuxiao_seal": {"name":"九霄印","description":"庚金九霄印压阵如雷，击破首领蓄势后灵纹立刻重聚。","unit":"方","salePrice":2280,"slot":"weapon","realm":"jindan","stage":4,"stats":{"attack":41,"mana":46,"health":97},"tier":4,"intervalMs":2500,"element":"earth","bossSet":"yunlei"},
+    "flame_dragon_crown": {"name":"炎龙冠","description":"赤霄龙鳞铸冠，引五行相克法诀轰击强敌时炽芒暴涨。","unit":"顶","salePrice":2394,"slot":"head","realm":"jindan","stage":7,"stats":{"accuracy":25},"tier":4,"utility":{"pillToxicity":0.3},"bossSet":"cangyuan"},
+    "flame_dragon_greaves": {"name":"焚天护腿","description":"赤霄龙鳞叠成护腿，踏过熔岩焦土与毒泽仍如履平地。","unit":"副","salePrice":2328,"slot":"legs","realm":"jindan","stage":7,"stats":{"health":165},"tier":4,"bossSet":"cangyuan"},
+    "kunyue_pendant": {"name":"坤岳镇心佩","description":"坤岳岩核雕成镇心古佩，硬撼首领重击时稳如山岳不动。","unit":"枚","salePrice":2223,"slot":"accessory","realm":"jindan","stage":7,"stats":{"health":26},"tier":4,"utility":{"recovery":0.12},"bossSet":"cangyuan"},
+    "kunyue_guard": {"name":"岩魁玄甲","description":"坤岳灵岩锻进庚金玄甲，周身护盾灵光更加厚重难破。","unit":"件","salePrice":2565,"slot":"armour","realm":"jindan","stage":7,"stats":{"defence":54,"health":42},"tier":4,"bossSet":"cangyuan"},
+    "cangyuan_sword": {"name":"沧渊剑","description":"沧渊灵核淬入庚金剑脊，剑气对首领与精英自带破甲锋芒。","unit":"把","salePrice":2565,"slot":"weapon","realm":"jindan","stage":7,"stats":{"attack":40,"mana":39,"accuracy":81},"tier":4,"intervalMs":2200,"element":"metal","bossSet":"cangyuan"},
+    "cangyuan_staff": {"name":"沧渊杖","description":"雷击古杖镶嵌沧渊灵核，法诀透甲直击大妖本源。","unit":"把","salePrice":2299,"slot":"weapon","realm":"jindan","stage":7,"stats":{"attack":40,"mana":96},"tier":4,"intervalMs":2800,"element":"wood","bossSet":"cangyuan"},
+    "cangyuan_whisk": {"name":"沧渊拂尘","description":"云鳞银丝引动沧渊灵核，水寒气劲可穿透首领厚甲。","unit":"柄","salePrice":2166,"slot":"weapon","realm":"jindan","stage":7,"stats":{"attack":40,"mana":82,"accuracy":40},"tier":4,"intervalMs":2400,"element":"water","bossSet":"cangyuan"},
+    "cangyuan_fan": {"name":"沧渊扇","description":"雪莲炽骨嵌沧渊灵核，烈焰穿甲专克金丹大妖。","unit":"把","salePrice":2166,"slot":"weapon","realm":"jindan","stage":7,"stats":{"attack":52,"mana":48},"tier":4,"intervalMs":2500,"element":"fire","bossSet":"cangyuan"},
+    "cangyuan_seal": {"name":"沧渊印","description":"庚金镇海印合沧渊灵核，镇压大妖时势如破竹。","unit":"方","salePrice":2299,"slot":"weapon","realm":"jindan","stage":7,"stats":{"attack":43,"mana":48,"health":101},"tier":4,"intervalMs":2500,"element":"earth","bossSet":"cangyuan"},
+    "ice_lord_guard": {"name":"冰尊玄甲","description":"冰尊玄晶锻进玄冥星铁甲，寒气侵不进甲内，冻不住穿它的人。","unit":"件","salePrice":5510,"slot":"armour","realm":"yuanying","stage":1,"stats":{"defence":76,"health":56},"tier":5,"bossSet":"xuanjian"},
+    "ice_lord_greaves": {"name":"玄冰护腿","description":"玄冰片叠成的护腿，冻住时一震便碎，脱身比旁人快。","unit":"副","salePrice":4940,"slot":"legs","realm":"yuanying","stage":1,"stats":{"health":227},"tier":5,"bossSet":"xuanjian"},
+    "ice_lord_pendant": {"name":"冰魄心佩","description":"冰尊之心磨下的一片冰魄雕成玉佩，挨了预警擦伤也不慌。","unit":"枚","salePrice":4750,"slot":"accessory","realm":"yuanying","stage":1,"stats":{"health":34},"tier":5,"utility":{"recovery":0.15},"bossSet":"xuanjian"},
+    "jianmu_king_crown": {"name":"建木神冠","description":"神王木髓盘成的冠，根须定身也定不久，一挣便脱。","unit":"顶","salePrice":4940,"slot":"head","realm":"yuanying","stage":1,"stats":{"accuracy":35},"tier":5,"utility":{"pillToxicity":0.35},"bossSet":"xuanjian"},
+    "jianmu_king_boots": {"name":"神王踏根履","description":"鞋底嵌着神王木髓，根网连锁跳到身上时，力道先被木髓吃去一截。","unit":"双","salePrice":4180,"slot":"feet","realm":"yuanying","stage":1,"stats":{"evasion":17},"tier":5,"utility":{"speed":0.08},"bossSet":"xuanjian"},
+    "xuanjian_sword": {"name":"冥木剑","description":"冥木灵核嵌进玄冥星铁剑脊，剑气透得进首领的厚甲。","unit":"把","salePrice":5130,"slot":"weapon","realm":"yuanying","stage":1,"stats":{"attack":53,"mana":51,"accuracy":106},"tier":5,"intervalMs":2100,"element":"metal","bossSet":"xuanjian"},
+    "xuanjian_staff": {"name":"冥木杖","description":"建木神檀心材裹着冥木灵核，杖头新芽吐出的灵力直透妖身。","unit":"把","salePrice":4465,"slot":"weapon","realm":"yuanying","stage":1,"stats":{"attack":53,"mana":126},"tier":5,"intervalMs":2700,"element":"wood","bossSet":"xuanjian"},
+    "xuanjian_whisk": {"name":"冥木拂尘","description":"龙鱼须作尘尾，冥木灵核压在柄端，一拂寒气透甲。","unit":"柄","salePrice":4180,"slot":"weapon","realm":"yuanying","stage":1,"stats":{"attack":53,"mana":107,"accuracy":53},"tier":5,"intervalMs":2300,"element":"water","bossSet":"xuanjian"},
+    "xuanjian_fan": {"name":"冥木扇","description":"太虚灵芝扇面衬着冥木灵核，扇出的火直烧进大妖本源。","unit":"把","salePrice":4180,"slot":"weapon","realm":"yuanying","stage":1,"stats":{"attack":67,"mana":63},"tier":5,"intervalMs":2400,"element":"fire","bossSet":"xuanjian"},
+    "xuanjian_seal": {"name":"冥木印","description":"玄冥星铁铸印，冥木灵核作钮，镇压大妖时连护体都压得碎。","unit":"方","salePrice":4465,"slot":"weapon","realm":"yuanying","stage":1,"stats":{"attack":56,"mana":63,"health":132},"tier":5,"intervalMs":2400,"element":"earth","bossSet":"xuanjian"},
+    "golden_peng_crown": {"name":"金鹏翎冠","description":"金鹏翎羽束成的冠，罡风扑面也站得住脚。","unit":"顶","salePrice":5320,"slot":"head","realm":"yuanying","stage":6,"stats":{"accuracy":36},"tier":5,"utility":{"pillToxicity":0.35},"bossSet":"xianyue"},
+    "golden_peng_boots": {"name":"金翅踏云履","description":"鞋帮缀着金鹏翎羽，闪开首领预警的一刹，脚下生风、手上也快。","unit":"双","salePrice":4513,"slot":"feet","realm":"yuanying","stage":6,"stats":{"evasion":18},"tier":5,"utility":{"speed":0.08},"bossSet":"xianyue"},
+    "stone_ancestor_guard": {"name":"石祖镇岳甲","description":"石祖岳髓锻进玄冥星铁甲，护体真气裹在甲上更厚。","unit":"件","salePrice":5947,"slot":"armour","realm":"yuanying","stage":6,"stats":{"defence":79,"health":58},"tier":5,"bossSet":"xianyue"},
+    "stone_ancestor_greaves": {"name":"岳纹护腿","description":"岳髓刻成山纹护胫，首领的重击落下来像砸在山上。","unit":"副","salePrice":5339,"slot":"legs","realm":"yuanying","stage":6,"stats":{"health":236},"tier":5,"bossSet":"xianyue"},
+    "stone_ancestor_pendant": {"name":"石祖心佩","description":"石祖之心磨下的一角雕成心佩，破首领之势时多一分力。","unit":"枚","salePrice":5130,"slot":"accessory","realm":"yuanying","stage":6,"stats":{"health":35},"tier":5,"utility":{"recovery":0.15},"bossSet":"xianyue"},
+    "xianyue_sword": {"name":"仙岳剑","description":"仙岳灵核嵌进玄冥星铁剑脊，首领的罡甲与镇碑都挡不住剑气。","unit":"把","salePrice":5539,"slot":"weapon","realm":"yuanying","stage":6,"stats":{"attack":55,"mana":53,"accuracy":110},"tier":5,"intervalMs":2100,"element":"metal","bossSet":"xianyue"},
+    "xianyue_staff": {"name":"仙岳杖","description":"建木神檀心材裹着仙岳灵核，杖头一点，首领身上的护甲先裂。","unit":"把","salePrice":4826,"slot":"weapon","realm":"yuanying","stage":6,"stats":{"attack":55,"mana":131},"tier":5,"intervalMs":2700,"element":"wood","bossSet":"xianyue"},
+    "xianyue_whisk": {"name":"仙岳拂尘","description":"龙鱼须作尘尾，仙岳灵核压在柄端，一拂便透过首领的减伤。","unit":"柄","salePrice":4513,"slot":"weapon","realm":"yuanying","stage":6,"stats":{"attack":55,"mana":111,"accuracy":55},"tier":5,"intervalMs":2300,"element":"water","bossSet":"xianyue"},
+    "xianyue_fan": {"name":"仙岳扇","description":"太虚灵芝扇面衬着仙岳灵核，扇出的火专烧首领的罡甲。","unit":"把","salePrice":4513,"slot":"weapon","realm":"yuanying","stage":6,"stats":{"attack":70,"mana":66},"tier":5,"intervalMs":2400,"element":"fire","bossSet":"xianyue"},
+    "xianyue_seal": {"name":"仙岳印","description":"玄冥星铁铸印，仙岳灵核作钮，压下去连镇碑也震得松动。","unit":"方","salePrice":4826,"slot":"weapon","realm":"yuanying","stage":6,"stats":{"attack":58,"mana":66,"health":137},"tier":5,"intervalMs":2400,"element":"earth","bossSet":"xianyue"},
+    "flame_phoenix_crown": {"name":"炎凰翎冠","description":"炎凰真羽束成的冠，以相克之行出手时离火更旺。","unit":"顶","salePrice":5729,"slot":"head","realm":"yuanying","stage":11,"stats":{"accuracy":38},"tier":5,"utility":{"pillToxicity":0.35},"bossSet":"lixu"},
+    "flame_phoenix_boots": {"name":"凰羽步云履","description":"鞋底衬着炎凰真羽，首领的范围招式扫过来，先被羽火挡去一成。","unit":"双","salePrice":4845,"slot":"feet","realm":"yuanying","stage":11,"stats":{"evasion":18},"tier":5,"utility":{"speed":0.08},"bossSet":"lixu"},
+    "taixu_jiao_guard": {"name":"太虚蛟鳞甲","description":"太虚蛟鳞一片压一片缀成的甲，蛟尾甩来也掀不动穿它的人。","unit":"件","salePrice":6394,"slot":"armour","realm":"yuanying","stage":11,"stats":{"defence":82,"health":60},"tier":5,"bossSet":"lixu"},
+    "taixu_jiao_greaves": {"name":"太虚护腿","description":"蛟鳞叠成的护腿，鳞下雷光引着丹力，首领战里服丹回得更多。","unit":"副","salePrice":5729,"slot":"legs","realm":"yuanying","stage":11,"stats":{"health":245},"tier":5,"bossSet":"lixu"},
+    "taixu_jiao_pendant": {"name":"蛟珠心佩","description":"古蛟之心旁结的一颗蛟珠，挨了预警擦伤也不慌。","unit":"枚","salePrice":5510,"slot":"accessory","realm":"yuanying","stage":11,"stats":{"health":37},"tier":5,"utility":{"recovery":0.15},"bossSet":"lixu"},
+    "lixu_sword": {"name":"离虚剑","description":"离虚灵核嵌进玄冥星铁剑脊，剑气透得进首领的厚甲。","unit":"把","salePrice":5947,"slot":"weapon","realm":"yuanying","stage":11,"stats":{"attack":57,"mana":55,"accuracy":114},"tier":5,"intervalMs":2100,"element":"metal","bossSet":"lixu"},
+    "lixu_staff": {"name":"离虚杖","description":"建木神檀心材裹着离虚灵核，杖头离火直透妖身。","unit":"把","salePrice":5178,"slot":"weapon","realm":"yuanying","stage":11,"stats":{"attack":57,"mana":136},"tier":5,"intervalMs":2700,"element":"wood","bossSet":"lixu"},
+    "lixu_whisk": {"name":"离虚拂尘","description":"龙鱼须作尘尾，离虚灵核压在柄端，一拂雷潮透甲。","unit":"柄","salePrice":4845,"slot":"weapon","realm":"yuanying","stage":11,"stats":{"attack":57,"mana":116,"accuracy":57},"tier":5,"intervalMs":2300,"element":"water","bossSet":"lixu"},
+    "lixu_fan": {"name":"离虚扇","description":"太虚灵芝扇面衬着离虚灵核，扇出的离火直烧进大妖本源。","unit":"把","salePrice":4845,"slot":"weapon","realm":"yuanying","stage":11,"stats":{"attack":72,"mana":68},"tier":5,"intervalMs":2400,"element":"fire","bossSet":"lixu"},
+    "lixu_seal": {"name":"离虚印","description":"玄冥星铁铸印，离虚灵核作钮，镇压大妖时连护体都压得碎。","unit":"方","salePrice":5178,"slot":"weapon","realm":"yuanying","stage":11,"stats":{"attack":60,"mana":68,"health":143},"tier":5,"intervalMs":2400,"element":"earth","bossSet":"lixu"},
+    "geng_gold_spell_sword": {"name":"庚金法剑","description":"雷鸣崖的庚金淬了九遍才成形，剑脊上还留着一道天雷的焦痕。","unit":"把","salePrice":634,"slot":"weapon","realm":"jindan","stage":3,"stats":{"attack":36,"mana":35,"accuracy":72},"tier":4,"intervalMs":2200,"element":"metal"},
+    "thunder_wood_staff": {"name":"雷木灵杖","description":"云松坡上被天雷劈开的古松心，杖里封着那一瞬的雷意，灵力满得往外溢。","unit":"把","salePrice":380,"slot":"weapon","realm":"jindan","stage":3,"stats":{"attack":36,"mana":86},"tier":4,"intervalMs":2800,"element":"wood"},
+    "geng_gold_guard": {"name":"庚金护甲","description":"庚金锻成的甲，天雷劈上去也只留一道白痕，穿上它说话都有底气。","unit":"件","salePrice":715,"slot":"armour","realm":"jindan","stage":3,"stats":{"defence":49,"health":36},"tier":4},
+    "cloud_bone_charm": {"name":"云兽骨符","description":"云兽骨轻得能浮在水上，挂在腰间，打完一场，气息像云一样很快散匀。","unit":"枚","salePrice":293,"slot":"accessory","realm":"jindan","stage":3,"stats":{"health":22},"tier":4,"utility":{"recovery":0.12}},
+    "xuanming_spell_sword": {"name":"玄冥法剑","description":"玄冥星铁在北冥冰水里淬了七七四十九遍，剑身冷得结霜，出鞘时寒气先到。","unit":"把","salePrice":1387,"slot":"weapon","realm":"yuanying","stage":1,"stats":{"attack":50,"mana":49,"accuracy":101},"tier":5,"intervalMs":2100,"element":"metal"},
+    "jianmu_staff": {"name":"建木灵杖","description":"建木神檀的心材削成的杖，杖头还抽着一截新芽，灵力顺着木纹源源不断地涌出来。","unit":"把","salePrice":836,"slot":"weapon","realm":"yuanying","stage":1,"stats":{"attack":50,"mana":120},"tier":5,"intervalMs":2700,"element":"wood"},
+    "xuanming_guard": {"name":"玄冥护甲","description":"玄冥星铁锻成的甲，冷得像一块北冥的冰，刀剑砍上去只溅起一层白霜。","unit":"件","salePrice":1568,"slot":"armour","realm":"yuanying","stage":1,"stats":{"defence":69,"health":50},"tier":5},
+    "primal_bone_charm": {"name":"荒兽骨符","description":"荒兽骨磨成的符，带着一股古老的蛮荒气，挂在腰间，打完一场气息很快就平了。","unit":"枚","salePrice":646,"slot":"accessory","realm":"yuanying","stage":1,"stats":{"health":31},"tier":5,"utility":{"recovery":0.14}},
+    "purple_gold_spell_sword": {"name":"紫金法剑","description":"古檀木剑柄握久了生香，紫金剑锋一点，十步外的落叶应声而裂。","unit":"把","salePrice":259,"slot":"weapon","realm":"zhuji","stage":3,"stats":{"attack":26,"mana":25,"accuracy":52},"tier":3,"intervalMs":2200,"element":"metal"},
+    "sandalwood_spirit_staff": {"name":"檀木灵杖","description":"若木古林的千年檀木所制，杖身温润，握久了连心境都静了几分。","unit":"把","salePrice":167,"slot":"weapon","realm":"zhuji","stage":3,"stats":{"attack":26,"mana":62},"tier":3,"intervalMs":2800,"element":"wood"},
+    "purple_gold_guard": {"name":"紫金护甲","description":"紫金甲片薄如蝉翼，层层相扣，挡得住刀剑，也不碍出手。","unit":"件","salePrice":268,"slot":"armour","realm":"zhuji","stage":3,"stats":{"defence":35,"health":26},"tier":3},
+    "ancient_bone_charm": {"name":"古兽骨符","description":"古兽骨拼成的骨符，纹路首尾相连，灵气在里头自己打转，从不外泄。","unit":"枚","salePrice":130,"slot":"accessory","realm":"zhuji","stage":3,"stats":{"health":16},"tier":3,"utility":{"recovery":0.1}},
+    "darkiron_spell_sword": {"name":"玄铁法剑","description":"剑身比看上去重一倍，出手却快，剑气先到，剑才跟上。","unit":"把","salePrice":135,"slot":"weapon","realm":"ningqi","stage":6,"stats":{"attack":17,"mana":18,"accuracy":40},"tier":2,"intervalMs":2300,"element":"metal"},
+    "bamboo_spirit_staff": {"name":"青竹灵杖","description":"几节青竹并成一杖，节节中空，灵力在里头来回流转，像是会呼吸。","unit":"把","salePrice":87,"slot":"weapon","realm":"ningqi","stage":6,"stats":{"attack":18,"mana":45},"tier":2,"intervalMs":2900,"element":"wood"},
+    "darkiron_guard": {"name":"玄铁护甲","description":"玄铁甲冷硬如冰，穿着它站定，扑上来的妖兽反倒先撞晕了头。","unit":"件","salePrice":134,"slot":"armour","realm":"ningqi","stage":6,"stats":{"defence":25,"health":18},"tier":2},
+    "spirit_bone_charm": {"name":"灵骨坠","description":"灵兽脊骨磨成的坠子，贴着心口挂，喘口气的工夫就缓过来了。","unit":"枚","salePrice":68,"slot":"accessory","realm":"ningqi","stage":6,"stats":{"health":12},"tier":2,"utility":{"recovery":0.08}},
+    "iron_spell_sword": {"name":"铁纹法剑","description":"剑脊上的铁纹是火晶淬出来的，出鞘时像一道细细的火线。","unit":"把","salePrice":66,"slot":"weapon","realm":"ningqi","stage":3,"stats":{"attack":12,"mana":15,"accuracy":30},"tier":1,"intervalMs":2400,"element":"metal"},
+    "birch_spirit_staff": {"name":"桦木灵杖","description":"灵桦木的白皮没剥，杖头嵌一粒金精，夜里会发出细细的嗡鸣。","unit":"把","salePrice":45,"slot":"weapon","realm":"ningqi","stage":3,"stats":{"attack":12,"mana":30},"tier":1,"intervalMs":3000,"element":"wood"},
+    "iron_guard": {"name":"铁纹护甲","description":"铁纹甲片像鱼鳞一样层层叠压，刀砍上去只滑开一溜火星。","unit":"件","salePrice":63,"slot":"armour","realm":"ningqi","stage":3,"stats":{"defence":17,"health":12},"tier":1},
+    "hard_bone_charm": {"name":"坚骨坠","description":"坚兽骨雕成一面小鼓，战后轻轻一敲，心跳就慢了下来。","unit":"枚","salePrice":34,"slot":"accessory","realm":"ningqi","stage":3,"stats":{"health":8},"tier":1,"utility":{"recovery":0.06}},
+    "beast_bone_charm": {"name":"兽骨坠","description":"兽骨磨成的小坠，红绳穿着，打完一架摸一摸，气就顺了。","unit":"枚","salePrice":17,"slot":"accessory","realm":"ningqi","stage":1,"stats":{"health":5},"tier":0,"utility":{"recovery":0.04}},
+    "bronze_spell_sword": {"name":"青铜法剑","description":"剑身不过两指宽，挥起来却快，入门弟子都拿它练第一道剑诀。","unit":"把","salePrice":34,"slot":"weapon","realm":"ningqi","stage":1,"stats":{"attack":7,"mana":10,"accuracy":20},"tier":0,"intervalMs":2400,"element":"metal"},
+    "wood_spirit_staff": {"name":"木灵杖","description":"一截灵松木箍上青铜，还闻得到松脂香，灵力顺着木纹往上走。","unit":"把","salePrice":18,"slot":"weapon","realm":"ningqi","stage":1,"stats":{"attack":8,"mana":20},"tier":0,"intervalMs":3000,"element":"wood"},
+    "bronze_guard": {"name":"青铜护具","description":"几块青铜片拼成的护心甲，不好看，挡一爪是够的。","unit":"件","salePrice":31,"slot":"armour","realm":"ningqi","stage":1,"stats":{"defence":11,"health":8},"tier":0},
+    "wood_charm": {"name":"木护符","description":"灵松木刻的平安符，买不起兽骨坠的弟子，都先挂它。","unit":"枚","salePrice":15,"slot":"accessory","realm":"ningqi","stage":1,"stats":{"health":3},"tier":0,"utility":{"recovery":0.03}},
+  };
+  const GEAR_AFFIX_DEFS = {
+    "health": {"name":"气血","unit":"flat","scope":"all","tiers":[[10,18],[18,32],[32,55],[55,95],[95,150]],"stat":"health"},
+    "mana": {"name":"灵力","unit":"flat","scope":"all","tiers":[[5,10],[10,18],[18,30],[30,50],[50,80]],"stat":"mana"},
+    "attack": {"name":"攻击","unit":"flat","scope":"all","tiers":[[1,3],[3,5],[5,8],[8,13],[13,20]],"stat":"attack"},
+    "defence": {"name":"防御","unit":"flat","scope":"all","tiers":[[1,2],[2,4],[4,7],[7,11],[11,16]],"stat":"defence"},
+    "accuracy": {"name":"命中","unit":"flat","scope":"all","tiers":[[2,4],[4,7],[7,11],[11,16],[16,22]],"stat":"accuracy"},
+    "evasion": {"name":"闪避","unit":"flat","scope":"all","tiers":[[1,2],[2,4],[4,6],[6,9],[9,12]],"stat":"evasion"},
+    "metal_dmg": {"name":"金系法伤","unit":"bps","scope":"all","tiers":[[20,30],[30,50],[50,70],[70,90],[90,120]],"element":"metal"},
+    "wood_dmg": {"name":"木系法伤","unit":"bps","scope":"all","tiers":[[20,30],[30,50],[50,70],[70,90],[90,120]],"element":"wood"},
+    "water_dmg": {"name":"水系法伤","unit":"bps","scope":"all","tiers":[[20,30],[30,50],[50,70],[70,90],[90,120]],"element":"water"},
+    "fire_dmg": {"name":"火系法伤","unit":"bps","scope":"all","tiers":[[20,30],[30,50],[50,70],[70,90],[90,120]],"element":"fire"},
+    "earth_dmg": {"name":"土系法伤","unit":"bps","scope":"all","tiers":[[20,30],[30,50],[50,70],[70,90],[90,120]],"element":"earth"},
+    "armor_pen": {"name":"破甲","unit":"bps","scope":"all","tiers":[[20,30],[30,40],[40,60],[60,80],[80,100]]},
+    "crit": {"name":"会心","unit":"bps","scope":"all","tiers":[[15,25],[25,35],[35,50],[50,65],[65,80]]},
+    "tenacity": {"name":"韧性","unit":"bps","scope":"all","tiers":[[20,30],[30,45],[45,60],[60,80],[80,100]]},
+    "haste": {"name":"身法","unit":"bps","scope":"all","tiers":[[15,20],[20,30],[30,45],[45,55],[55,70]]},
+    "shield_amp": {"name":"护体增幅","unit":"bps","scope":"all","tiers":[[30,40],[40,60],[60,80],[80,100],[100,120]]},
+    "heal_amp": {"name":"疗伤增效","unit":"bps","scope":"all","tiers":[[30,40],[40,60],[60,80],[80,100],[100,120]]},
+    "boss_dmg": {"name":"镇妖","unit":"bps","scope":"pve","tiers":[[20,35],[35,50],[50,65],[65,80],[80,100]]},
+    "kill_mana": {"name":"嗜灵","unit":"flat","scope":"pve","tiers":[[1,1],[1,2],[2,2],[2,3],[3,4]]},
+    "divine_cd": {"name":"神通回转","unit":"bps","scope":"all","tiers":[[20,30],[30,40],[40,55],[55,70],[70,90]]},
+    "divine_dmg": {"name":"神通威能","unit":"bps","scope":"all","tiers":[[30,45],[45,65],[65,85],[85,105],[105,130]]},
+  };
+  const GEAR_EFFECT_DEFS = {
+    "unbreakable": {"name":"永不磨损","description":"战斗中不损耗耐久","rarity":"mythic"},
+    "lightweight": {"name":"简易","description":"穿戴境界要求降低 2 层（不跨大境界）","rarity":"mythic"},
+    "heart_guard": {"name":"护心","description":"每场战斗气血首次跌破 25% 时获得 12% 气血上限护盾","rarity":"rare"},
+    "thorn_ward": {"name":"反震","description":"拥有护盾时受击反弹 8% 伤害","rarity":"rare"},
+    "mana_surge": {"name":"聚灵","description":"施法时有 8% 概率返还 25% 灵力消耗","rarity":"mythic"},
+    "soul_rend": {"name":"破灵","description":"攻击命中首领时额外积攒 15% 破势值","rarity":"rare"},
+  };
+const GEAR_SET_DEFS = {
+    "chuxuan": {"name":"初玄猎妖套","two":"攻击 +4%、防御 +4%","four":"触发五行相生/相克反应伤害 +8%","pve":"渡筑基天劫承雷伤害 -8%"},
+    "beiling": {"name":"碑翎御阵套","two":"气血上限 +5%、破势积攒 +10%","four":"释放护体或触发护盾后，下一次主灵根术法伤害 +12%（8 秒冷却）","pve":"受首领范围预警擦伤再 -15%"},
+    "xuanshou": {"name":"玄兽镇灵套","two":"攻击 +5%、主灵根法伤 +4%","four":"触发五行印碎或击破护盾时，追加一次 25% 攻势灵气追击（6 秒冷却）","pve":"对跪倒首领伤害再 +8%"},
+    "yunlei": {"name":"云雷九霄套","two":"身法 +3%、攻击 +5%","four":"金丹护体存在期间，五行术法伤害 +7%","pve":"首领战/秘境破势或打断读条后，缩短最短冷却主修技能 1.5 秒（10 秒冷却）"},
+    "cangyuan": {"name":"沧渊焚天套","two":"破甲 +4%、会心 +3%、韧性 +3%","four":"施放金丹五层主修技能后进入 6 秒「道韵共鸣」，相生/同系术法伤害 +10%（12 秒冷却）","pve":"对金丹后期首领与组队秘境洞主伤害 +8%"},
+    "xuanjian": {"name":"玄冥建木套","two":"气血上限 +5%、攻击 +5%","four":"施放本命神通后 8 秒内，五行术法伤害 +10%","pve":"对元婴首领伤害 +8%"},
+    "xianyue": {"name":"仙屿镇岳套","two":"防御 +6%、气血上限 +6%","four":"本命神通冷却 −8%（与神通回转词条合计不超过上限）","pve":"对护甲在身、镇碑立着或减伤中的首领伤害 +12%"},
+    "lixu": {"name":"离焰太虚套","two":"攻击 +6%、暴击 +3%","four":"本命神通威能 +12%（与神通威能词条合计不超过上限）","pve":"受首领场地与灼烧伤害 −20%"},
+  };
+  const GEAR_QUALITY_ORDER = ['ordinary', 'uncommon', 'rare', 'epic', 'legendary'];
+  const GEAR_QUALITY_INFO = {
+    ordinary: { name: '普通', color: '#b9b2a6' },
+    uncommon: { name: '罕见', color: '#83b982' },
+    rare: { name: '稀有', color: '#78afe0' },
+    epic: { name: '史诗', color: '#c29be4' },
+    legendary: { name: '传说', color: '#e0b96b' },
+  };
+  const GEAR_QUALITY_STAT_MULTIPLIER = [1, 1.15, 1.35, 1.65, 2];
+  const GEAR_ENHANCE_PER_LEVEL = 0.03;
+  const GEAR_MAX_DURABILITY = 100;
+  const GEAR_ELEMENT_NAMES = { metal: '金', wood: '木', water: '水', fire: '火', earth: '土' };
+  const GEAR_SLOT_NAMES = { weapon: '法器', head: '头冠', armour: '护甲', legs: '护腿', feet: '鞋履', accessory: '饰品' };
+  const GEAR_REALM_NAMES = {
+    ningqi: '炼气',
+    zhuji: '筑基',
+    jindan: '金丹',
+    yuanying: '元婴',
+    huashen: '化神',
+    lianxu: '炼虚',
+    heti: '合体',
+    dacheng: '大乘',
+    dujie: '渡劫',
+  };
+  const GEAR_MAIN_STATS = { weapon: 'attack', head: 'accuracy', armour: 'defence', legs: 'health', feet: 'evasion', accessory: 'health' };
+  const GEAR_STAT_DEFS = [
+    ['health', '气血'],
+    ['mana', '灵力'],
+    ['attack', '法攻'],
+    ['defence', '防御'],
+    ['accuracy', '命中'],
+    ['evasion', '闪避'],
+  ];
+  const GEAR_UTILITY_DEFS = {
+    speed: { label: '步行速度', sign: '+', note: '只算步行，骑乘与御剑时不叠加。' },
+    recovery: { label: '调息速度', sign: '+' },
+    pillToxicity: { label: '服丹丹毒', sign: '−' },
+    tribulationGuard: { label: '渡劫时自身天雷', sign: '−', note: '只减渡劫时自己承受的那份天雷。' },
+  };
+  const GEAR_UTILITY_ORDER = ['speed', 'recovery', 'pillToxicity', 'tribulationGuard'];
+
   let vaultSortMode = 'none';
   let vaultPrices = VAULT_ITEM_PRICES;
   let vaultPricesFetched = false;
@@ -2763,6 +3002,9 @@
       '.tianji-vault-merchant-badge{position:absolute;right:2px;top:2px;z-index:4;width:14px;height:14px;line-height:14px;text-align:center;border-radius:3px;background:var(--gold,#d6b06b);color:#1a140c;font-size:10px;pointer-events:none}',
       '.vault-shelf-head .tianji-vault-reminder{margin-left:6px;padding:1px 6px;border:1px solid rgba(214,176,107,.45);border-radius:4px;color:var(--gold,#d6b06b);font-size:11px;line-height:16px;white-space:nowrap}',
       '.tianji-tooltip-market{margin-top:2px;color:var(--gold,#d6b06b);font-size:12px;line-height:1.5;white-space:pre-line}',
+      '.tianji-worn-tooltip{position:fixed!important;z-index:2147483000!important;display:none;pointer-events:none;overscroll-behavior:contain}',
+      '.tianji-worn-tooltip .tianji-worn-icon{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;color:var(--quality-color,#b9b2a6);font-size:11px;line-height:16px}',
+      '.tianji-worn-tooltip .tianji-tooltip-market{margin-top:2px;color:var(--gold,#d6b06b);font-size:11px;line-height:1.5;white-space:pre-line}',
     ].join('\n');
     (document.head || document.documentElement).appendChild(style);
     vaultStyleReady = true;
@@ -2852,7 +3094,20 @@
   document.addEventListener('mouseover', (event) => {
     const target = event.target instanceof Element ? event.target : null;
     const slot = target && target.closest('[data-item-id]');
-    if (slot) vaultHoverItemId = slot.getAttribute('data-item-id') || '';
+    if (slot) {
+      vaultHoverItemId = slot.getAttribute('data-item-id') || '';
+      gearCompareHoverEl = slot.closest('.warehouse-window') ? slot : null;
+      if (!gearCompareHoverEl && gearCompareEl) gearCompareHide();
+    }
+  }, true);
+  document.addEventListener('mouseout', (event) => {
+    if (!gearCompareHoverEl) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const next = event.relatedTarget;
+    if (!target || !gearCompareHoverEl.contains(target)) return;
+    if (next instanceof Node && gearCompareHoverEl.contains(next)) return;
+    gearCompareHoverEl = null;
+    gearCompareHide();
   }, true);
 
   function vaultMarketLine(itemId) {
@@ -2874,6 +3129,8 @@
   function vaultTooltipTick() {
     if (!vaultHoverItemId) return;
     const candidates = Array.from(document.querySelectorAll('p,div,span,li,dt,dd')).filter((el) => {
+      // 佩戴中装备的附加浮窗复用原生样式，不能抢走仓库物品浮窗的市场行注入目标。
+      if (el.closest('.tianji-worn-tooltip')) return false;
       const text = el.textContent || '';
       return /商人收购/.test(text) && /灵石/.test(text) && text.length < 300;
     });
@@ -3059,6 +3316,509 @@
     if (vaultSortMode !== 'none') vaultApplySort();
   }
 
+  // ── Warehouse gear compare window ─────────────────────────────
+  let gearCompareHoverEl = null;
+  let gearCompareEl = null;
+  let gearCompareHtmlCache = '';
+
+  function gearEscapeHtml(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    }[ch]));
+  }
+
+  function gearRound(value, digits) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return 0;
+    const factor = Math.pow(10, digits == null ? 2 : digits);
+    const rounded = Math.round(number * factor) / factor;
+    return rounded === 0 ? 0 : rounded;
+  }
+
+  function gearNumber(value, digits) {
+    return String(gearRound(value, digits));
+  }
+
+  function gearSigned(value, digits) {
+    const number = gearRound(value, digits);
+    if (number === 0) return '0';
+    return `${number > 0 ? '+' : '−'}${Math.abs(number)}`;
+  }
+
+  /** 与客户端一致的装备串解析：物品 ID（可含品质/五行后缀）~耐久~强化~护器符~实例 ID。 */
+  function gearParseCode(code) {
+    const raw = typeof code === 'string' ? code : '';
+    const match = /^([a-z][a-z0-9_]{0,63})(?:~(?:d(\d{1,2}))?(?:e(\d{1,2}))?((?:p\d{1,2}f\d{1,2})*)(?:i([0-9a-z]{4,12}))?)?$/.exec(raw);
+    if (!match) return null;
+    return {
+      code: raw,
+      itemId: match[1],
+      durability: match[2] === undefined ? GEAR_MAX_DURABILITY : Number(match[2]),
+      enhance: match[3] === undefined ? 0 : Number(match[3]),
+      instanceId: match[5] || null,
+    };
+  }
+
+  /** 客户端实际展示的词条数值：镇妖封顶，嗜灵超出档位上限时按档位区间折算。 */
+  function gearAffixValue(affix, def) {
+    let value = Number(affix && affix.value);
+    if (!Number.isFinite(value)) return 0;
+    const tier = Number(affix && affix.tier) || 1;
+    const range = def && Array.isArray(def.tiers) ? def.tiers[tier - 1] : null;
+    if (!Array.isArray(range)) return value;
+    const low = Number(range[0]) || 0;
+    const high = Number(range[1]) || 0;
+    if (affix.id === 'kill_mana' && high > 0 && value > high) {
+      const wider = [[20, 30], [30, 40], [40, 50], [50, 65], [65, 80]][tier - 1] || [20, 80];
+      const share = wider[1] > wider[0] ? Math.max(0, Math.min(1, (value - wider[0]) / (wider[1] - wider[0]))) : 1;
+      return Math.round(low + share * (high - low));
+    }
+    if (affix.id === 'boss_dmg' && high > 0 && value > high) return high;
+    return value;
+  }
+
+  function gearAffixDisplay(value, unit) {
+    if (unit === 'bps') return `${gearSigned(value / 10, 1)}%`;
+    return gearSigned(value, 2);
+  }
+
+  /**
+   * 把仓库的物品串解析成可用于对比的装备快照。
+   * 品质影响白字：客户端倍率 [1, 1.15, 1.35, 1.65, 2]；强化每级按原始白字 +3%。
+   */
+  function gearResolveItem(code, save) {
+    const parsed = gearParseCode(code);
+    if (!parsed) return null;
+    let itemId = parsed.itemId;
+    let suffixElements = [];
+    const elementMatch = /_e_((?:metal|wood|water|fire|earth)(?:_(?:metal|wood|water|fire|earth))?)$/.exec(itemId);
+    if (elementMatch) {
+      suffixElements = elementMatch[1].split('_');
+      itemId = itemId.slice(0, elementMatch.index);
+    }
+    const qualityMatch = /_q_(uncommon|rare|epic|legendary)$/.exec(itemId);
+    const quality = qualityMatch ? qualityMatch[1] : 'ordinary';
+    const baseId = qualityMatch ? itemId.slice(0, qualityMatch.index) : itemId;
+    const def = GEAR_ITEM_DATA[baseId];
+    if (!def) return null;
+
+    const qualityRank = Math.max(0, GEAR_QUALITY_ORDER.indexOf(quality));
+    const qualityInfo = GEAR_QUALITY_INFO[quality] || GEAR_QUALITY_INFO.ordinary;
+    const multiplier = GEAR_QUALITY_STAT_MULTIPLIER[qualityRank] || 1;
+    const enhance = Math.max(0, Number(parsed.enhance) || 0);
+    const durability = Math.max(0, Math.min(GEAR_MAX_DURABILITY, Number(parsed.durability)));
+
+    const elementParts = [];
+    if (def.element) elementParts.push(def.element);
+    suffixElements.forEach((element) => {
+      if (!elementParts.includes(element)) elementParts.push(element);
+    });
+    let name = `${quality === 'ordinary' ? '' : qualityInfo.name}${def.name}`;
+    if (def.element && suffixElements.some((element) => element !== def.element)) {
+      name = `${elementParts.map((element) => GEAR_ELEMENT_NAMES[element] || element).join('')}·${name}`;
+    }
+
+    const instance = parsed.instanceId && save && save.gearInstances && typeof save.gearInstances === 'object'
+      ? save.gearInstances[parsed.instanceId]
+      : null;
+    const rawAffixes = instance && Array.isArray(instance.affixes) ? instance.affixes : [];
+    const affixes = [];
+    rawAffixes.forEach((raw) => {
+      if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !raw.id) return;
+      const affixDef = GEAR_AFFIX_DEFS[raw.id] || { name: raw.id, unit: 'flat', scope: 'all' };
+      const value = gearAffixValue(raw, affixDef);
+      const tier = Math.max(1, Number(raw.tier) || 1);
+      const range = Array.isArray(affixDef.tiers) ? affixDef.tiers[tier - 1] : null;
+      const low = Array.isArray(range) ? Number(range[0]) || 0 : 0;
+      const high = Array.isArray(range) ? Number(range[1]) || 0 : 0;
+      const roll = Array.isArray(range) && high > low
+        ? Math.round(Math.max(0, Math.min(1, (value - low) / (high - low))) * 100)
+        : 100;
+      affixes.push({
+        id: raw.id,
+        name: affixDef.name || raw.id,
+        tier,
+        value,
+        roll,
+        unit: affixDef.unit || 'flat',
+        scope: affixDef.scope || 'all',
+        stat: affixDef.stat || null,
+        element: affixDef.element || null,
+        display: gearAffixDisplay(value, affixDef.unit || 'flat'),
+      });
+    });
+
+    const effectId = instance && typeof instance.effect === 'string' ? instance.effect : '';
+    const effectDef = effectId ? (GEAR_EFFECT_DEFS[effectId] || { name: effectId, description: '', rarity: 'rare' }) : null;
+    const effect = effectDef ? { id: effectId, name: effectDef.name || effectId, description: effectDef.description || '', rarity: effectDef.rarity || 'rare' } : null;
+
+    const instanceElements = instance && Array.isArray(instance.elements)
+      ? instance.elements.filter((element) => GEAR_ELEMENT_NAMES[element])
+      : [];
+    const elements = instanceElements.length ? instanceElements : (def.element ? elementParts : []);
+
+    const stats = {};
+    const rawStats = def.stats && typeof def.stats === 'object' ? def.stats : {};
+    GEAR_STAT_DEFS.forEach(([key]) => {
+      const rawValue = Number(rawStats[key]) || 0;
+      const scaled = rawValue > 0 ? gearRound(rawValue * multiplier, 2) : 0;
+      const bonus = rawValue > 0 ? gearRound(enhance * GEAR_ENHANCE_PER_LEVEL * rawValue, 2) : 0;
+      const base = gearRound(scaled + bonus, 2);
+      const affix = affixes.reduce((sum, affixEntry) => sum + (affixEntry.stat === key ? affixEntry.value : 0), 0);
+      stats[key] = { scaled, bonus, base, affix: gearRound(affix, 2), total: gearRound(base + affix, 2) };
+    });
+
+    return {
+      code: parsed.code,
+      itemId: parsed.itemId,
+      baseId,
+      name,
+      quality,
+      qualityName: qualityInfo.name,
+      color: qualityInfo.color,
+      slot: def.slot,
+      def,
+      enhance,
+      durability,
+      broken: durability <= 1,
+      intervalMs: def.intervalMs,
+      utility: def.utility && typeof def.utility === 'object' ? def.utility : {},
+      elements,
+      instanceId: parsed.instanceId,
+      instance,
+      affixes,
+      effect,
+      stats,
+    };
+  }
+
+  /** 客户端装备评分：底分 + 强化 + 每条词条的档位/档内比例 + 特效与双五行加分。 */
+  function gearScore(item) {
+    const tier = Number(item.def.tier) || 0;
+    let score = (tier + 1) * 100 + item.enhance * 35;
+    if (!item.instance) return score;
+    item.affixes.forEach((affix) => {
+      const def = GEAR_AFFIX_DEFS[affix.id];
+      const range = def && Array.isArray(def.tiers) ? def.tiers[affix.tier - 1] : null;
+      const low = Array.isArray(range) ? Number(range[0]) || 0 : 0;
+      const high = Array.isArray(range) ? Number(range[1]) || 0 : 0;
+      const ratio = high > low ? Math.max(0, Math.min(1, (affix.value - low) / (high - low))) : 1;
+      score += Math.round(affix.tier * 40 + ratio * 30);
+    });
+    if (item.effect) score += item.effect.rarity === 'mythic' ? 240 : 160;
+    if (Array.isArray(item.instance.elements) && item.instance.elements.length >= 2) score += 90;
+    return score;
+  }
+
+  /** 原生装备卡里的词条列表（与游戏 iF 组件相同的类名与层级）。 */
+  function gearAffixListHtml(item) {
+    if (!item.instance) return '';
+    const parts = [];
+    item.affixes.forEach((affix) => {
+      parts.push(
+        `<div class="gear-affix-row is-tier-${gearEscapeHtml(affix.tier)}">`
+        + `<span class="gear-affix-tier num">T${gearEscapeHtml(affix.tier)}</span>`
+        + `<span class="gear-affix-name">${gearEscapeHtml(affix.name)}</span>`
+        + `<span class="gear-affix-val num">${gearEscapeHtml(affix.display)}</span>`
+        + (affix.roll >= 90 ? `<span class="gear-roll-tag ${affix.roll >= 100 ? 'is-max' : 'is-high'}">${affix.roll >= 100 ? '满值' : `${gearEscapeHtml(affix.roll)}%`}</span>` : '')
+        + (affix.scope === 'pve' ? '<span class="gear-affix-scope">PVE</span>' : '')
+        + '</div>',
+      );
+    });
+    if (item.effect) {
+      const mythic = item.effect.rarity === 'mythic';
+      parts.push(
+        `<div class="gear-effect-row${mythic ? ' is-mythic' : ''}">`
+        + `<span class="gear-effect-badge${mythic ? ' is-mythic' : ''}">${mythic ? '超稀有特效' : '特效'} · ${gearEscapeHtml(item.effect.name)}</span>`
+        + `<span class="gear-effect-desc">${gearEscapeHtml(item.effect.description)}</span>`
+        + '</div>',
+      );
+    }
+    if (item.instance.inherited) parts.push('<div class="gear-affix-meta muted-text">已传承一条词条</div>');
+    const rerolls = Number(item.instance.rerolls) || 0;
+    if (rerolls > 0) {
+      parts.push(`<div class="gear-affix-meta muted-text">${rerolls > 10 ? `已洗练 ${rerolls} 次（续洗阶段）` : `已洗练 ${rerolls}/10 次`}</div>`);
+    }
+    return parts.length ? `<div class="gear-affix-list">${parts.join('')}</div>` : '';
+  }
+
+  function gearSetSectionHtml(item, save) {
+    const set = item.def.bossSet ? GEAR_SET_DEFS[item.def.bossSet] : null;
+    if (!set) return '';
+    let worn = 0;
+    const equipment = save && save.battleEquipment && typeof save.battleEquipment === 'object' ? save.battleEquipment : {};
+    Object.values(equipment).forEach((code) => {
+      if (typeof code !== 'string' || !code) return;
+      const equipped = gearResolveItem(code, save);
+      if (equipped && !equipped.broken && equipped.def.bossSet === item.def.bossSet) worn += 1;
+    });
+    const twoActive = worn >= 2;
+    const fourActive = worn >= 4;
+    const fourText = `${gearEscapeHtml(set.four)}${set.pve ? `<br>对首领：${gearEscapeHtml(set.pve)}` : ''}`;
+    return '<div class="item-card-set">'
+      + `<div class="item-card-set-head"><span class="item-card-set-title">${gearEscapeHtml(set.name)}</span><span class="item-card-set-count num">已穿 ${Math.min(6, worn)}/4 件</span></div>`
+      + `<ul><li class="${twoActive ? 'is-active' : ''}"><strong>2件：</strong>${gearEscapeHtml(set.two)}</li>`
+      + `<li class="${fourActive ? 'is-active' : ''}"><strong>4件：</strong>${fourText}</li></ul>`
+      + '</div>';
+  }
+
+  /**
+   * 额外浮窗只渲染“身上装备”，复用游戏原生 `.item-card` / `.gear-affix-list` / `.item-popup`
+   * 标记和样式表，视觉与仓库物品的原生 tooltip 相同。这里不包含与仓库装备的差异计算。
+   */
+  function gearWornRender(item, save) {
+    const mainKey = GEAR_MAIN_STATS[item.slot];
+    const statOrder = [mainKey, ...GEAR_STAT_DEFS.map(([key]) => key).filter((key) => key !== mainKey)];
+    const stats = statOrder
+      .filter((key) => Number(item.def.stats[key]) > 0)
+      .map((key) => {
+        const stat = item.stats[key];
+        const label = (GEAR_STAT_DEFS.find(([entry]) => entry === key) || [])[1] || key;
+        return {
+          key,
+          label,
+          value: gearSigned(stat.base),
+          bonus: item.enhance > 0 && stat.bonus > 0 ? `强化 +${gearNumber(stat.bonus)}` : '',
+          hero: key === mainKey,
+        };
+      });
+    if (item.intervalMs) {
+      stats.splice(stats[0] && stats[0].hero ? 1 : 0, 0, {
+        key: 'interval',
+        label: '出手间隔',
+        value: `${gearNumber(item.intervalMs / 1000)} 秒`,
+        bonus: '',
+        hero: true,
+      });
+    }
+    const heroes = stats.filter((stat) => stat.hero);
+    const others = stats.filter((stat) => !stat.hero);
+    const heroesHtml = heroes.length
+      ? `<div class="item-card-heroes">${heroes.map((stat) => `<div class="item-card-hero"><span class="item-card-hero-value num">${gearEscapeHtml(stat.value)}${stat.bonus ? `<small class="item-card-bonus">${gearEscapeHtml(stat.bonus)}</small>` : ''}</span><span class="item-card-hero-label">${gearEscapeHtml(stat.label)}</span></div>`).join('')}</div>`
+      : '';
+    const othersHtml = others.map((stat) => `<div class="item-card-stat"><span class="item-card-stat-label">${gearEscapeHtml(stat.label)}</span><span class="item-card-stat-value num">${gearEscapeHtml(stat.value)}${stat.bonus ? `<small class="item-card-bonus">${gearEscapeHtml(stat.bonus)}</small>` : ''}</span></div>`).join('');
+    const statsHtml = `<div class="item-card-stats">${heroesHtml}${othersHtml}</div>`;
+
+    const effects = [];
+    const notes = [];
+    GEAR_UTILITY_ORDER.forEach((key) => {
+      const value = Number(item.utility[key]) || 0;
+      if (!value) return;
+      const def = GEAR_UTILITY_DEFS[key];
+      effects.push(`${gearEscapeHtml(def.label)} <b class="item-num">${def.sign}${Math.round(value * 100)}%</b>`);
+      if (def.note) notes.push(def.note);
+    });
+    const elementNames = item.elements.map((element) => GEAR_ELEMENT_NAMES[element] || element).join(' ');
+    const effectsHtml = effects.length || elementNames
+      ? '<ul class="item-card-effects">'
+        + effects.map((effect) => `<li>${effect}</li>`).join('')
+        + (elementNames ? `<li class="item-card-element">五行 <span class="element-tag">${gearEscapeHtml(elementNames)}</span></li>` : '')
+        + '</ul>'
+      : '';
+
+    const durability = Math.max(0, Math.min(GEAR_MAX_DURABILITY, item.durability));
+    const tone = durability <= 1 ? 'bad' : durability < 30 ? 'warn' : 'ok';
+    const durabilityText = `耐久 ${durability}/${GEAR_MAX_DURABILITY}${item.broken ? ' · 已失效' : ''}`;
+    const unbreakable = item.effect && item.effect.id === 'unbreakable';
+    const upkeepNote = unbreakable
+      ? '特效「永不磨损」：战斗中不损耗耐久。'
+      : '耐久降到 1 即失效，属性与效果全无；修理后恢复，不会损毁。';
+    const upkeepHtml = '<div class="item-card-upkeep">'
+      + `<span class="durability is-${tone}" title="${gearEscapeHtml(durabilityText)}" role="img" aria-label="${gearEscapeHtml(durabilityText)}">`
+      + `<span class="durability-bar" aria-hidden="true"><i style="width:${durability}%"></i></span>`
+      + `<small class="num">${gearEscapeHtml(durabilityText)}</small></span>`
+      + `<p class="item-card-note${tone === 'ok' ? '' : ' is-alert'}">${gearEscapeHtml(upkeepNote)}</p>`
+      + '</div>';
+    const notesHtml = notes.map((note) => `<p class="item-card-note">${gearEscapeHtml(note)}</p>`).join('');
+    const loreHtml = item.def.description ? `<p class="item-card-lore">「${gearEscapeHtml(item.def.description)}」</p>` : '';
+
+    const typeParts = [];
+    if (item.slot === 'weapon' && item.elements.length) {
+      typeParts.push(`${item.elements.map((element) => GEAR_ELEMENT_NAMES[element] || element).join('')}行法器`);
+    } else {
+      typeParts.push(GEAR_SLOT_NAMES[item.slot] || item.slot);
+    }
+    const realmName = GEAR_REALM_NAMES[item.def.realm] || item.def.realm || '';
+    if (realmName) typeParts.push(`${realmName} ${item.def.stage} 层`);
+    const set = item.def.bossSet ? GEAR_SET_DEFS[item.def.bossSet] : null;
+    if (set) typeParts.push(set.name);
+    if (item.instance) typeParts.push(`评分 ${gearScore(item)}`);
+
+    const footerPrice = Number(item.def.salePrice) > 0
+      ? `<p>商人收购：每${gearEscapeHtml(item.def.unit || '件')} ${gearEscapeHtml(Number(item.def.salePrice).toLocaleString('zh-CN'))} 灵石</p>`
+      : '';
+    const marketLine = vaultMarketLine(item.itemId);
+    return '<div class="item-summary item-card is-gear" data-item-quality="' + gearEscapeHtml(item.quality) + '">'
+      + '<div class="item-card-head">'
+      + `<span class="tianji-worn-icon" aria-hidden="true">◆</span>`
+      + '<div class="item-summary-title">'
+      + `<span class="item-card-name"><strong>${gearEscapeHtml(item.name)}${item.enhance > 0 ? `<span class="item-card-enhance num"> +${gearEscapeHtml(item.enhance)}</span>` : ''}</strong></span>`
+      + `<span class="item-card-type">${gearEscapeHtml(typeParts.join(' · '))}</span>`
+      + '</div>'
+      + `<span class="item-quality-badge" style="--quality-color:${item.color}">${gearEscapeHtml(item.qualityName)}</span>`
+      + '</div>'
+      + statsHtml
+      + effectsHtml
+      + gearAffixListHtml(item)
+      + gearSetSectionHtml(item, save)
+      + upkeepHtml
+      + notesHtml
+      + loreHtml
+      + `<div class="item-card-foot">${footerPrice}<div class="tianji-tooltip-market">${gearEscapeHtml(marketLine)}</div></div>`
+      + '</div>';
+  }
+
+  function gearCompareHide() {
+    if (gearCompareEl) {
+      gearCompareEl.remove();
+      gearCompareEl = null;
+    }
+    gearCompareHtmlCache = '';
+  }
+
+  function gearCompareEnsureEl() {
+    if (gearCompareEl && gearCompareEl.isConnected) return gearCompareEl;
+    if (!document.body) return null;
+    gearCompareEl = document.createElement('div');
+    // 复用游戏原生 item-popup/item-card 样式，视觉与原生物品浮窗一致。
+    gearCompareEl.className = 'game item-overlay-theme panel item-popup item-tooltip tianji-worn-tooltip';
+    gearCompareEl.setAttribute('role', 'tooltip');
+    gearCompareEl.setAttribute('aria-label', '佩戴中的装备');
+    gearCompareEl.setAttribute('data-tianji-worn', '1');
+    gearCompareEl.style.display = 'none';
+    document.body.appendChild(gearCompareEl);
+    gearCompareHtmlCache = '';
+    return gearCompareEl;
+  }
+
+  function gearComparePlace(panel) {
+    if (!panel || panel.style.display === 'none') return;
+    const margin = 8;
+    const gap = 10;
+    const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    const rect = panel.getBoundingClientRect();
+    if (!vw || !vh || !rect.width || !rect.height) return;
+    const maxTop = Math.max(margin, vh - rect.height - margin);
+    const clampTop = (top) => Math.max(margin, Math.min(top, maxTop));
+    const tip = document.querySelector('.item-popup.item-tooltip:not(.tianji-worn-tooltip)');
+    const tipRect = tip && tip.isConnected ? tip.getBoundingClientRect() : null;
+    const hasArea = (box) => box && box.width > 0 && box.height > 0;
+    const overlapArea = (left, top, box) => {
+      if (!hasArea(box)) return 0;
+      const width = Math.max(0, Math.min(left + rect.width, box.right) - Math.max(left, box.left));
+      const height = Math.max(0, Math.min(top + rect.height, box.bottom) - Math.max(top, box.top));
+      return width * height;
+    };
+    // 天机阁自己的悬浮按钮位于最高层级；把它也作为避让目标，避免遮住附窗里的数值。
+    const obstacles = [];
+    const floatButton = host && host.shadowRoot ? host.shadowRoot.querySelector('#open-site') : null;
+    if (floatButton) {
+      const floatRect = floatButton.getBoundingClientRect();
+      if (hasArea(floatRect)) obstacles.push(floatRect);
+    }
+    const candidates = [];
+    if (hasArea(tipRect)) {
+      candidates.push(
+        { left: tipRect.right + gap, top: tipRect.top },
+        { left: tipRect.left - rect.width - gap, top: tipRect.top },
+      );
+      if (tipRect.bottom + gap + rect.height <= vh - margin) {
+        candidates.push({ left: tipRect.left, top: tipRect.bottom + gap });
+      }
+      if (tipRect.top - gap - rect.height >= margin) {
+        candidates.push({ left: tipRect.left, top: tipRect.top - gap - rect.height });
+      }
+      // 宽屏优先贴在原生浮窗左右；放不下时退到视口两侧，尽量少遮住原生说明。
+      candidates.push(
+        { left: vw - margin - rect.width, top: tipRect.top },
+        { left: margin, top: tipRect.top },
+      );
+    }
+    if (gearCompareHoverEl && gearCompareHoverEl.isConnected) {
+      const slotRect = gearCompareHoverEl.getBoundingClientRect();
+      candidates.push(
+        { left: slotRect.right + gap, top: slotRect.top },
+        { left: slotRect.left - rect.width - gap, top: slotRect.top },
+        { left: slotRect.right + gap, top: slotRect.bottom - rect.height },
+      );
+    }
+    candidates.push({ left: margin, top: margin });
+    let chosen = null;
+    let bestScore = Infinity;
+    candidates.forEach((option, index) => {
+      const top = clampTop(option.top);
+      if (option.left < margin || option.left + rect.width > vw - margin || top + rect.height > vh - margin + 1) return;
+      let overlap = overlapArea(option.left, top, tipRect);
+      obstacles.forEach((box) => { overlap += overlapArea(option.left, top, box); });
+      const score = overlap * 100 + index * 0.01;
+      if (score < bestScore) {
+        bestScore = score;
+        chosen = { left: option.left, top };
+      }
+    });
+    if (!chosen) {
+      const primary = candidates[0] || { left: margin, top: margin };
+      chosen = {
+        left: Math.max(margin, Math.min(primary.left, vw - rect.width - margin)),
+        top: clampTop(primary.top),
+      };
+    }
+    panel.style.left = `${Math.round(chosen.left)}px`;
+    panel.style.top = `${Math.round(chosen.top)}px`;
+  }
+
+  function gearCompareTick() {
+    if (!notifySettings.wornTooltip) {
+      if (gearCompareEl) gearCompareHide();
+      return;
+    }
+    if (!gearCompareHoverEl || !gearCompareHoverEl.isConnected) {
+      if (gearCompareEl) gearCompareHide();
+      return;
+    }
+    const code = gearCompareHoverEl.getAttribute('data-item-id') || '';
+    const save = state.save;
+    if (!code || !save || typeof save !== 'object' || !save.battleEquipment || typeof save.battleEquipment !== 'object') {
+      gearCompareHide();
+      return;
+    }
+    const candidate = gearResolveItem(code, save);
+    if (!candidate) {
+      gearCompareHide();
+      return;
+    }
+    const rawEquipped = save.battleEquipment[candidate.slot];
+    const equippedCode = typeof rawEquipped === 'string' && rawEquipped ? rawEquipped : '';
+    const equipped = equippedCode ? gearResolveItem(equippedCode, save) : null;
+    // 该部位没有可识别的佩戴装备时不显示附加窗口；只展示真实佩戴中的装备。
+    if (!equipped || equipped.slot !== candidate.slot) {
+      gearCompareHide();
+      return;
+    }
+    // 始终跟随仓库物品的原生浮窗：原生浮窗因滚轮、失焦或游戏状态隐藏时，附加浮窗同步隐藏。
+    const nativeTip = document.querySelector('.item-popup.item-tooltip:not(.tianji-worn-tooltip)');
+    if (!nativeTip || !nativeTip.isConnected) {
+      gearCompareHide();
+      return;
+    }
+
+    vaultEnsureStyle();
+    const panel = gearCompareEnsureEl();
+    if (!panel) return;
+    const html = gearWornRender(equipped, save);
+    if (html !== gearCompareHtmlCache) {
+      panel.innerHTML = html;
+      gearCompareHtmlCache = html;
+    }
+    panel.style.display = 'block';
+    gearComparePlace(panel);
+  }
+
   function mount() {
     if (!document.documentElement.contains(host)) document.documentElement.appendChild(host);
   }
@@ -3113,6 +3873,7 @@
   setInterval(scanChat, 1000);
   setInterval(vaultTick, 800);
   setInterval(vaultTooltipTick, 400);
+  setInterval(gearCompareTick, 180);
   vaultLoadPrices();
   setTimeout(() => void checkCelebrations(), 4000);
   document.addEventListener('visibilitychange', () => {
