@@ -6,7 +6,7 @@
 当前基线（以 `src/version.ts` 和用户脚本头为准）：
 
 - 站点版本：`0.3.3`
-- 用户脚本版本：`0.8.15`
+- 用户脚本版本：`0.8.21`
 - 桥接协议：`1`
 
 ## 1. 先做这三件事
@@ -211,7 +211,7 @@ xxidle.com 游戏标签页
 
 ### D. 改游戏内注入 UI / 通知
 
-- 注入 UI 在用户脚本的 Shadow DOM 中；游戏内「设置」新增的「通知」页签由脚本动态注入，默认设置、阈值、开关都在脚本的通知分区。
+- 注入 UI 在用户脚本的 Shadow DOM 中；游戏内「设置」新增的「通知」页签由脚本动态注入，默认设置、阈值、开关都在脚本的通知分区。「装备显示」里的「佩戴装备附窗」开关复用通知页签的 `data-notify="wornTooltip"` 复选框，与通知设置一起存 `localStorage` 的 `tianji-notify-settings-v1`，旧配置缺省为 `true`；关闭时 `gearCompareTick` 只隐藏附窗，不影响游戏原生浮窗。若调整通知页签布局，保留该开关分组在通知设置之后。
 - 通知必须继续使用浏览器页面通知（`new Notification(...)` 风格，带 icon/tag/silent 等），仅在浏览器不支持时兜底；不要引入 `GM_notification` 作为主路径。
 - 断线/隐身仓库/聊天折叠等场景会让 DOM 扫描拿不到事件；聊天使用 `chat_message` WebSocket 帧作为提醒来源，不要只依赖 `.chat-line`。
 - 测试清单：脚本实际安装并刷新游戏；打开/关闭设置面板；发测试通知（需浏览器通知权限）；分别验证角色静候（默认 60 秒，可配置）、灵田成熟阈值、喜帖/礼花、道友渡劫（含坐标和「渡劫」且今日护法未用完；显示发送人/内容；护法次数可手动修正并在结算时同步）。
@@ -223,6 +223,7 @@ xxidle.com 游戏标签页
 - 排序通过 `style.order` 控制每个分类内的槽位；不要重排整个 DOM 导致游戏事件或选中态失效。
 - 商人价内置表 `VAULT_ITEM_PRICES` + 品质加成；悬浮窗市场价和商人比较都依赖 `state.marketItems` 与税率；没有行情时显示「暂无行情」，不得显示 0 元行情。
 - 修改后到真实仓库悬停/切换排序按钮验证；必要时更新 `preview/warehouse-sort.png` 等截图。
+- 仓库装备旁的附加浮窗只渲染「佩戴中装备」，必须复用游戏原生 `.game.item-overlay-theme .panel.item-popup.item-tooltip` 外壳与 `.item-summary.item-card` / `.item-card-stats` / `.gear-affix-list` / `.item-card-upkeep` / `.item-card-foot` 等类名，样式自动跟随游戏版本；不要恢复自定义对比表、差值列或词条增减标记。外层 `.game.item-overlay-theme.tianji-worn-layer` 与内层 `.panel.item-popup.item-tooltip.tianji-worn-tooltip` 必须保持父子两层，合并到同一节点会被 `.game` 的高度规则撑到整屏；内层必须还原为内容自适应高度。只有悬停 `.warehouse-window` 内带 `gear` 定义的物品、原生 `.item-popup.item-tooltip:not(.tianji-worn-tooltip)` 存在且 `save.battleEquipment[slot]` 可解析时才显示；该部位未装备时隐藏。`vaultTooltipTick` 扫描原生「商人收购」文本时必须排除 `.tianji-worn-tooltip`，避免市场行注入到副本。浮窗定位还要避让 `#tianji-host` 阴影根里可见的 `#open-site` 按钮（`z-index: 2147483647`），否则悬停右侧武器时附窗数值会被按钮盖住。物品串要按客户端格式解析品质/五行后缀、`~d` 耐久、`~e` 强化和 `i` 实例 ID；词条来自 `save.gearInstances[instanceId]`。`GEAR_ITEM_DATA`（含名称、说明、售价、评分档位等）、`GEAR_AFFIX_DEFS`、`GEAR_EFFECT_DEFS`、`GEAR_SET_DEFS` 是脚本内嵌数据，游戏更新装备、词条、特效或套装时要同步；品质白字倍率 `GEAR_QUALITY_STAT_MULTIPLIER`、强化每级 `GEAR_ENHANCE_PER_LEVEL` 与评分公式也以客户端当前实现为准。首领遗宝等未渲染的原生字段不影响浮窗样式，改动展示内容时同步 README。
 
 ## 10. 版本与发布
 
