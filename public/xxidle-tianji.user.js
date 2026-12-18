@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.25
-// @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、舆图队友坐标、同屏玩家仅显示组队同猎队友与天机阁站内同步
+// @version      0.8.26
+// @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、舆图队友坐标与队友离线提醒、同屏玩家仅显示组队同猎队友与天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
 // @match        https://cdn.xxidle.com/*
@@ -30,7 +30,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.25';
+  const SCRIPT_VERSION = '0.8.26';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const gmGet = typeof GM_getValue === 'function' ? GM_getValue : null;
@@ -2231,7 +2231,7 @@
   const CELEBRATION_TIERS = { 1: '同喜喜帖', 2: '九州礼花', 3: '万仙天灯' };
   const GUARD_REMAINING_KEY = 'tianji-guard-remaining-v1';
   const GUARD_DAILY_LIMIT = 3;
-  const NOTIFY_DEFAULTS = { idle: true, idleSeconds: 60, farm: true, farmThreshold: 1, celebration: true, tribulation: true, wornTooltip: true };
+  const NOTIFY_DEFAULTS = { idle: true, idleSeconds: 60, farm: true, farmThreshold: 1, celebration: true, tribulation: true, teammateOffline: true, teammateOfflineMinutes: 10, wornTooltip: true };
   let notifySettings = notifyReadSettings();
   let notifyStyleReady = false;
   let idleSince = 0;
@@ -2332,6 +2332,8 @@
         farmThreshold: Math.max(1, Math.min(99, Math.floor(Number(raw.farmThreshold) || 1))),
         celebration: raw.celebration !== false,
         tribulation: raw.tribulation !== false,
+        teammateOffline: raw.teammateOffline !== false,
+        teammateOfflineMinutes: Math.max(1, Math.min(1440, Math.floor(Number(raw.teammateOfflineMinutes) || 10))),
         wornTooltip: raw.wornTooltip !== false,
       };
     } catch (e) {
@@ -2412,12 +2414,12 @@
       }
       if (statusEl) statusEl.textContent = `浏览器通知：${permission === 'granted' ? '已允许' : permission === 'denied' ? '已拒绝' : '未授权'}`;
       if (permission === 'granted') {
-        notifySend('天机阁 · 测试通知', '通知功能正常，静候、灵田成熟、喜帖和道友渡劫会按设置提醒。', 'test');
+        notifySend('天机阁 · 测试通知', '通知功能正常，静候、灵田成熟、喜帖、道友渡劫和队友离线会按设置提醒。', 'test');
       }
       return;
     }
     if (notifyHasGm()) {
-      const sent = notifySend('天机阁 · 测试通知', '通知功能正常，静候、灵田成熟、喜帖和道友渡劫会按设置提醒。', 'test');
+      const sent = notifySend('天机阁 · 测试通知', '通知功能正常，静候、灵田成熟、喜帖、道友渡劫和队友离线会按设置提醒。', 'test');
       if (statusEl) statusEl.textContent = sent ? '已通过脚本管理器发送' : '通知发送失败';
       return;
     }
@@ -2505,6 +2507,16 @@
         notifySaveSettings();
       });
     }
+    const teammateTimeoutInput = panel.querySelector('[data-teammate-timeout-minutes]');
+    if (teammateTimeoutInput) {
+      teammateTimeoutInput.value = String(notifySettings.teammateOfflineMinutes);
+      teammateTimeoutInput.addEventListener('change', () => {
+        const value = Math.max(1, Math.min(1440, Math.floor(Number(teammateTimeoutInput.value) || 10)));
+        teammateTimeoutInput.value = String(value);
+        notifySettings = { ...notifySettings, teammateOfflineMinutes: value };
+        notifySaveSettings();
+      });
+    }
     updateNotifyTribulationPanel();
     const guardInput = panel.querySelector('[data-guard-input]');
     if (guardInput) {
@@ -2579,6 +2591,8 @@
         '  <label class="tianji-notify-threshold">成熟 <input type="number" min="1" max="99" step="1" data-notify-threshold> 块时提醒</label>',
         '  <label><input type="checkbox" data-notify="celebration"><span><b>喜帖 / 礼花</b><small>道友发放新喜帖、礼花或天灯时提醒</small></span></label>',
         '  <label><input type="checkbox" data-notify="tribulation"><span><b>道友渡劫</b><small>聊天含坐标和「渡劫」，且今日护法次数未用完时提醒</small></span></label>',
+        '  <label><input type="checkbox" data-notify="teammateOffline"><span><b>队友离线</b><small>队友超过设定时间没有获取到坐标时通过 Windows 通知提醒</small></span></label>',
+        '  <label class="tianji-notify-threshold">超过 <input type="number" min="1" max="1440" step="1" data-teammate-timeout-minutes> 分钟未获取到坐标时提醒</label>',
         '</div>',
         '<div class="tianji-notify-guard">今日护法剩余：<input type="number" min="0" max="3" step="1" data-guard-input> 次</div>',
         '<div class="tianji-notify-guard-note">游戏只在护法结算时给出剩余次数；初始值可能不准，可手动修正，之后结算会自动同步。</div>',
@@ -2638,6 +2652,7 @@
         }
       }
     }
+    notifyCheckTeammateOffline(now);
   }
 
   function scheduleCelebrationCheck() {
@@ -4120,6 +4135,7 @@ const GEAR_SET_DEFS = {
   const TEAM_MAP_MARKER_COLORS = ['#63c7ff', '#ff8a70', '#8ed977', '#d7a0ff'];
   const teamMapView = {
     positions: new Map(),
+    watch: new Map(),
     layer: null,
     panel: null,
     lastLayerHtml: '',
@@ -4128,6 +4144,7 @@ const GEAR_SET_DEFS = {
 
   function teamMapReset() {
     teamMapView.positions.clear();
+    teamMapView.watch.clear();
     teamMapView.layer = null;
     teamMapView.panel = null;
     teamMapView.lastLayerHtml = '';
@@ -4237,6 +4254,48 @@ const GEAR_SET_DEFS = {
     return `(${Math.round(x)}, ${Math.round(y)})`;
   }
 
+  /**
+   * 队友离线通知：每名队友从首次加入队伍 / 上次实时坐标起计时；超过设置分钟数仍无实时坐标
+   * （live）时发送一次 Windows 通知。重新获得坐标后解除标记，下次再超时会重新提醒。
+   */
+  function notifyCheckTeammateOffline(now) {
+    const states = teamMapMemberStates(now);
+    const names = new Set();
+    const timeoutMs = Math.max(1, Number(notifySettings.teammateOfflineMinutes) || 10) * 60000;
+    for (const state of states) {
+      names.add(state.name);
+      let watch = teamMapView.watch.get(state.name);
+      if (!watch) {
+        watch = { since: now, lastCoordAt: 0, notified: false };
+        teamMapView.watch.set(state.name, watch);
+      }
+      const cached = teamMapView.positions.get(state.name);
+      if (state.status === 'live') {
+        watch.since = now;
+        watch.lastCoordAt = now;
+        watch.notified = false;
+        continue;
+      }
+      if (cached && Number.isFinite(cached.at)) watch.lastCoordAt = Math.max(watch.lastCoordAt, cached.at);
+      if (!notifySettings.teammateOffline || watch.notified) continue;
+      const sinceCoord = watch.lastCoordAt || watch.since;
+      if (now - sinceCoord < timeoutMs) continue;
+      const minutes = Number(notifySettings.teammateOfflineMinutes) || 10;
+      const last = cached && Number.isFinite(cached.x) && Number.isFinite(cached.y)
+        ? `最后已知坐标 ${teamMapCoord(cached.x, cached.y)}。`
+        : '尚未获取到过坐标。';
+      const sent = notifySend(
+        '天机阁 · 队友离线',
+        `队友「${state.name}」已超过 ${minutes} 分钟没有获取到坐标，可能已离线。${last}`,
+        `teammate-offline-${state.name}`,
+      );
+      if (sent) watch.notified = true;
+    }
+    for (const name of teamMapView.watch.keys()) {
+      if (!names.has(name)) teamMapView.watch.delete(name);
+    }
+  }
+
   function teamMapAge(at) {
     const seconds = Math.max(0, Math.floor((Date.now() - at) / 1000));
     if (seconds < 3) return '刚刚';
@@ -4341,6 +4400,13 @@ const GEAR_SET_DEFS = {
       members: teamMapMemberStates(now).map((state) => ({
         ...state,
         ageSeconds: state.at ? Math.max(0, Math.floor((Date.now() - state.at) / 1000)) : null,
+      })),
+      offlineWatch: Array.from(teamMapView.watch.entries()).map(([name, watch]) => ({
+        name,
+        since: watch.since,
+        lastCoordAt: watch.lastCoordAt,
+        missingSeconds: Math.max(0, Math.floor((now - (watch.lastCoordAt || watch.since)) / 1000)),
+        notified: watch.notified,
       })),
       markers: teamMapView.layer ? teamMapView.layer.querySelectorAll('.tianji-map-mate-marker').length : 0,
       panelText: teamMapView.panel ? teamMapView.panel.innerText : '',
