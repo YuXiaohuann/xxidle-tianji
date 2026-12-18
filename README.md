@@ -42,7 +42,7 @@
 ```bash
 cd xxidle-tianji
 npm install
-npm run dev
+npm run dev 
 ```
 
 打开 <http://127.0.0.1:5173/>。
