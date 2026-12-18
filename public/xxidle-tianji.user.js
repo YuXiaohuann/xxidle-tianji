@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.24
-// @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、同屏玩家仅显示组队同猎队友与天机阁站内同步
+// @version      0.8.25
+// @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、舆图队友坐标、同屏玩家仅显示组队同猎队友与天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
 // @match        https://cdn.xxidle.com/*
@@ -30,7 +30,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.24';
+  const SCRIPT_VERSION = '0.8.25';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const gmGet = typeof GM_getValue === 'function' ? GM_getValue : null;
@@ -250,6 +250,7 @@
   function teamHandleWelcome(data) {
     teamDisplay.entities.clear();
     teamDisplay.hidden.clear();
+    teamMapReset();
     teamDisplay.party = null;
     teamDisplay.partyLoaded = false;
     teamDisplay.selfId = Number.isFinite(data.selfId) ? data.selfId : null;
@@ -281,12 +282,14 @@
     if (!entity || !Number.isFinite(entity.id)) return;
     const previous = teamDisplay.entities.get(entity.id);
     const motion = teamNewerMotion(previous && previous.motion, entity.motion);
-    teamDisplay.entities.set(entity.id, {
+    const entry = {
       id: entity.id,
       name: typeof entity.name === 'string' && entity.name ? entity.name : ((previous && previous.name) || ''),
       enter: entity,
       motion: motion || (previous && previous.motion) || entity.motion || null,
-    });
+    };
+    teamDisplay.entities.set(entity.id, entry);
+    teamMapRememberEntity(entry, true);
   }
 
   function teamRecordMove(event) {
@@ -294,7 +297,10 @@
     const entry = teamDisplay.entities.get(event.id);
     if (!entry) return;
     const motion = teamNewerMotion(entry.motion, event.m);
-    if (motion) entry.motion = motion;
+    if (motion) {
+      entry.motion = motion;
+      teamMapRememberEntity(entry, true);
+    }
   }
 
   function teamShouldHideId(id) {
@@ -389,6 +395,8 @@
         const id = event.id;
         const shouldHide = teamShouldHideId(id);
         const wasHidden = teamDisplay.hidden.has(id);
+        const leaving = teamDisplay.entities.get(id);
+        if (leaving) teamMapRememberEntity(leaving, false);
         teamDisplay.entities.delete(id);
         teamDisplay.hidden.delete(id);
         if (shouldHide && wasHidden) {
@@ -3012,6 +3020,23 @@ const GEAR_SET_DEFS = {
       '.market-window .exchange-name strong[data-tianji-market-cp]::after{content:attr(data-tianji-market-cp);display:inline;margin-left:4px;color:var(--accent,#d6b06b);font-size:10px;font-weight:500;line-height:1.2;white-space:nowrap;letter-spacing:0}',
       '.market-window .exchange-results.tianji-market-sorted{display:flex!important;flex-direction:column}',
       '.market-window .exchange-results.tianji-market-sorted > .exchange-columns,.market-window .exchange-results.tianji-market-sorted > .exchange-row.market-product{flex:0 0 auto}',
+      '.world-map-stage > .tianji-map-team-panel{position:absolute;left:10px;top:10px;z-index:8;min-width:156px;max-width:292px;padding:6px 8px;border:1px solid var(--line,#6b5736);border-radius:2px;background:rgba(22,17,12,.88);box-shadow:0 2px 8px rgba(0,0,0,.5);color:var(--text,#f3ead8);font-size:12px;line-height:1.4;pointer-events:none}',
+      '.world-map-stage .tianji-map-team-title{display:flex;align-items:center;gap:5px;margin:0 0 3px;color:var(--gold,#e3bd73);font-weight:700;letter-spacing:.08em}',
+      '.world-map-stage .tianji-map-team-title::before{content:"";width:3px;height:11px;background:var(--gold,#e3bd73);box-shadow:0 0 0 1px rgba(0,0,0,.4)}',
+      '.world-map-stage .tianji-map-team-list{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}',
+      '.world-map-stage .tianji-map-team-row{display:flex;align-items:center;gap:5px;min-width:0;margin:0;padding:0;white-space:nowrap}',
+      '.world-map-stage .tianji-map-team-dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--mate-color,#63c7ff);box-shadow:0 0 0 1px #120d09,0 0 5px color-mix(in srgb,var(--mate-color,#63c7ff) 45%,transparent)}',
+      '.world-map-stage .tianji-map-team-name{min-width:0;max-width:132px;overflow:hidden;text-overflow:ellipsis;color:var(--text,#f3ead8)}',
+      '.world-map-stage .tianji-map-team-pos{margin-left:auto;padding-left:5px;color:#ffe0a0;font-weight:600;font-variant-numeric:tabular-nums}',
+      '.world-map-stage .tianji-map-team-row.is-last .tianji-map-team-pos{color:var(--text-dim,#a89880);font-weight:400}',
+      '.world-map-stage .tianji-map-team-row.is-unknown .tianji-map-team-pos,.world-map-stage .tianji-map-team-row.is-offline .tianji-map-team-pos{color:var(--exchange-muted,#8e826f);font-weight:400}',
+      '.world-map-stage .tianji-map-team-row.is-offline .tianji-map-team-name{color:var(--text-dim,#a89880)}',
+      '.world-map-stage .tianji-map-team-row.is-offline .tianji-map-team-dot{filter:grayscale(1);opacity:.55}',
+      '.world-map-surface .tianji-map-team-layer{position:absolute;inset:0;z-index:7;overflow:hidden;pointer-events:none}',
+      '.world-map-surface .tianji-map-mate-marker{position:absolute;display:block;width:18px;height:18px;transform:translate(-50%,-50%);pointer-events:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.9))}',
+      '.world-map-surface .tianji-map-mate-dot{display:flex;align-items:center;justify-content:center;width:18px;height:18px;border:2px solid #17110c;border-radius:50%;background:var(--mate-color,#63c7ff);color:#17110c;font-size:10px;font-weight:700;line-height:1;box-shadow:0 0 0 1px var(--mate-color,#63c7ff)}',
+      '.world-map-surface .tianji-map-mate-marker.is-last{opacity:.62}',
+      '.world-map-surface .tianji-map-mate-marker.is-last .tianji-map-mate-dot{border-style:dashed;background:color-mix(in srgb,var(--mate-color,#63c7ff) 55%,#17110c)}',
     ].join('\n');
     (document.head || document.documentElement).appendChild(style);
     vaultStyleReady = true;
@@ -4088,6 +4113,240 @@ const GEAR_SET_DEFS = {
     marketSortTick();
   }, true);
 
+  // ── 舆图：队友坐标 ─────────────────────────────────────────────
+  // 队友位置来自客户端已经下发的同屏 enter / move 运动帧；按客户端
+  // world.poseAt 的同一插值方式计算当前位置，不额外发包请求。
+  const TEAM_MAP_BASE_SIZE = 1024;
+  const TEAM_MAP_MARKER_COLORS = ['#63c7ff', '#ff8a70', '#8ed977', '#d7a0ff'];
+  const teamMapView = {
+    positions: new Map(),
+    layer: null,
+    panel: null,
+    lastLayerHtml: '',
+    lastPanelHtml: '',
+  };
+
+  function teamMapReset() {
+    teamMapView.positions.clear();
+    teamMapView.layer = null;
+    teamMapView.panel = null;
+    teamMapView.lastLayerHtml = '';
+    teamMapView.lastPanelHtml = '';
+  }
+
+  function teamMapNow() {
+    return Date.now();
+  }
+
+  /** 与客户端 island-chores 的 motion poseAt 相同：按速度沿 waypoints 插值。 */
+  function teamMapPoseAt(motion, time) {
+    if (!motion || typeof motion !== 'object') return null;
+    let x = Number(motion.x);
+    let y = Number(motion.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    const waypoints = Array.isArray(motion.waypoints) ? motion.waypoints : [];
+    const speed = Number(motion.speed) || 0;
+    if (!waypoints.length || speed <= 0) return { x, y, moving: false };
+    let remaining = Math.max(0, (Number(time) - (Number(motion.startAt) || 0)) / 1000 * speed);
+    for (let index = 0; index + 1 < waypoints.length; index += 2) {
+      const tx = Number(waypoints[index]);
+      const ty = Number(waypoints[index + 1]);
+      if (!Number.isFinite(tx) || !Number.isFinite(ty)) break;
+      const dx = tx - x;
+      const dy = ty - y;
+      const length = Math.sqrt(dx * dx + dy * dy);
+      if (length > 0) {
+        if (remaining < length) {
+          const ratio = remaining / length;
+          return { x: x + dx * ratio, y: y + dy * ratio, moving: true };
+        }
+        remaining -= length;
+      }
+      x = tx;
+      y = ty;
+    }
+    return { x, y, moving: false };
+  }
+
+  /** 记录刚收到位置或离开同屏时的最后已知点；实时位置由 tick 直接对最新 motion 求值。 */
+  function teamMapRememberEntity(entry, live) {
+    if (!entry || !entry.motion || typeof entry.name !== 'string' || !entry.name) return;
+    const pose = teamMapPoseAt(entry.motion, teamMapNow());
+    if (!pose) return;
+    teamMapView.positions.set(entry.name, {
+      id: entry.id,
+      x: pose.x,
+      y: pose.y,
+      at: Date.now(),
+      live: live === true,
+    });
+  }
+
+  function teamMapMembers() {
+    const party = teamDisplay.party;
+    if (!teamDisplay.partyLoaded || !party || !Array.isArray(party.members)) return [];
+    return party.members
+      .filter((member) => member && typeof member.name === 'string' && teamDisplay.teammateNames.has(member.name))
+      .map((member) => ({ name: member.name, online: member.online !== false, primary: member.primary || '' }));
+  }
+
+  function teamMapMemberStates(now) {
+    const members = teamMapMembers();
+    if (!members.length) return [];
+    const live = new Map();
+    for (const entry of teamDisplay.entities.values()) {
+      if (!entry || !entry.motion || !entry.name || !teamDisplay.teammateNames.has(entry.name)) continue;
+      const previous = live.get(entry.name);
+      if (!previous || teamNewerMotion(previous.motion, entry.motion) === entry.motion) live.set(entry.name, entry);
+    }
+    return members.map((member, index) => {
+      const state = {
+        name: member.name,
+        primary: member.primary,
+        online: member.online,
+        color: TEAM_MAP_MARKER_COLORS[index % TEAM_MAP_MARKER_COLORS.length],
+        status: 'unknown',
+        x: null,
+        y: null,
+        at: 0,
+      };
+      if (!member.online) {
+        state.status = 'offline';
+        return state;
+      }
+      const entry = live.get(member.name);
+      const pose = entry ? teamMapPoseAt(entry.motion, now) : null;
+      if (pose) {
+        state.status = 'live';
+        state.x = pose.x;
+        state.y = pose.y;
+        return state;
+      }
+      const seen = teamMapView.positions.get(member.name);
+      if (seen && Number.isFinite(seen.x) && Number.isFinite(seen.y)) {
+        state.status = 'last';
+        state.x = seen.x;
+        state.y = seen.y;
+        state.at = seen.at;
+      }
+      return state;
+    });
+  }
+
+  function teamMapCoord(x, y) {
+    return `(${Math.round(x)}, ${Math.round(y)})`;
+  }
+
+  function teamMapAge(at) {
+    const seconds = Math.max(0, Math.floor((Date.now() - at) / 1000));
+    if (seconds < 3) return '刚刚';
+    if (seconds < 60) return `${seconds}秒前`;
+    if (seconds < 3600) return `${Math.floor(seconds / 60)}分钟前`;
+    return `${Math.floor(seconds / 3600)}小时前`;
+  }
+
+  function teamMapClearDom() {
+    if (teamMapView.layer && teamMapView.layer.isConnected) teamMapView.layer.remove();
+    if (teamMapView.panel && teamMapView.panel.isConnected) teamMapView.panel.remove();
+    teamMapView.layer = null;
+    teamMapView.panel = null;
+    teamMapView.lastLayerHtml = '';
+    teamMapView.lastPanelHtml = '';
+  }
+
+  function teamMapTick() {
+    const win = document.querySelector('.world-map-window');
+    if (!win) {
+      if (teamMapView.layer || teamMapView.panel) teamMapClearDom();
+      return;
+    }
+    const stage = win.querySelector('.world-map-stage');
+    const surface = win.querySelector('.world-map-surface');
+    if (!stage || !surface) return;
+    const worldOverview = !surface.classList.contains('local-map-surface');
+    for (const name of teamMapView.positions.keys()) {
+      if (!teamDisplay.teammateNames.has(name)) teamMapView.positions.delete(name);
+    }
+    const now = teamMapNow();
+    const states = worldOverview ? teamMapMemberStates(now) : [];
+    if (!states.length) {
+      if (teamMapView.layer || teamMapView.panel) teamMapClearDom();
+      return;
+    }
+    vaultEnsureStyle();
+    const zoom = surface.getBoundingClientRect().width / TEAM_MAP_BASE_SIZE;
+    if (!Number.isFinite(zoom) || zoom <= 0) return;
+
+    let layer = teamMapView.layer;
+    if (!layer || !layer.isConnected || layer.parentElement !== surface) {
+      layer = surface.querySelector(':scope > .tianji-map-team-layer');
+      if (!layer) {
+        layer = document.createElement('div');
+        layer.className = 'tianji-map-team-layer';
+        surface.appendChild(layer);
+      }
+      teamMapView.layer = layer;
+      teamMapView.lastLayerHtml = '';
+    }
+    let markers = '';
+    for (const state of states) {
+      if ((state.status !== 'live' && state.status !== 'last') || !Number.isFinite(state.x) || !Number.isFinite(state.y)) continue;
+      const left = ((state.x + 0.5) * zoom).toFixed(2);
+      const top = ((state.y + 0.5) * zoom).toFixed(2);
+      const name = gearEscapeHtml(state.name);
+      const coord = teamMapCoord(state.x, state.y);
+      const initial = gearEscapeHtml(Array.from(state.name.trim())[0] || '队');
+      const title = `${name} ${coord}${state.status === 'last' ? ' · 上次位置' : ''}`;
+      markers += `<span class="tianji-map-mate-marker is-${state.status}" data-tianji-map-mate="${name}" data-tianji-map-x="${Math.round(state.x)}" data-tianji-map-y="${Math.round(state.y)}" style="left:${left}px;top:${top}px;--mate-color:${state.color}" title="${title}"><span class="tianji-map-mate-dot">${initial}</span></span>`;
+    }
+    if (teamMapView.lastLayerHtml !== markers) {
+      layer.innerHTML = markers;
+      teamMapView.lastLayerHtml = markers;
+    }
+
+    let panel = teamMapView.panel;
+    if (!panel || !panel.isConnected || panel.parentElement !== stage) {
+      panel = stage.querySelector(':scope > .tianji-map-team-panel');
+      if (!panel) {
+        panel = document.createElement('div');
+        panel.className = 'tianji-map-team-panel';
+        panel.setAttribute('role', 'region');
+        panel.setAttribute('aria-label', '队友坐标');
+        stage.appendChild(panel);
+      }
+      teamMapView.panel = panel;
+      teamMapView.lastPanelHtml = '';
+    }
+    let rows = '';
+    for (const state of states) {
+      let position = '坐标未获取';
+      if (state.status === 'live') position = teamMapCoord(state.x, state.y);
+      else if (state.status === 'last') position = `上次 ${teamMapCoord(state.x, state.y)} · ${teamMapAge(state.at)}`;
+      else if (state.status === 'offline') position = '离线';
+      const name = gearEscapeHtml(state.name);
+      rows += `<li class="tianji-map-team-row is-${state.status}" data-tianji-map-member="${name}" data-tianji-map-status="${state.status}" style="--mate-color:${state.color}"><span class="tianji-map-team-dot"></span><span class="tianji-map-team-name">${name}</span><span class="tianji-map-team-pos">${position}</span></li>`;
+    }
+    const html = `<div class="tianji-map-team-title">队友坐标</div><ul class="tianji-map-team-list">${rows}</ul>`;
+    if (teamMapView.lastPanelHtml !== html) {
+      panel.innerHTML = html;
+      teamMapView.lastPanelHtml = html;
+    }
+  }
+
+  function teamMapDebug() {
+    const now = teamMapNow();
+    return {
+      serverNow: now,
+      mapOpen: !!document.querySelector('.world-map-window'),
+      members: teamMapMemberStates(now).map((state) => ({
+        ...state,
+        ageSeconds: state.at ? Math.max(0, Math.floor((Date.now() - state.at) / 1000)) : null,
+      })),
+      markers: teamMapView.layer ? teamMapView.layer.querySelectorAll('.tianji-map-mate-marker').length : 0,
+      panelText: teamMapView.panel ? teamMapView.panel.innerText : '',
+    };
+  }
+
   function mount() {
     if (!document.documentElement.contains(host)) document.documentElement.appendChild(host);
   }
@@ -4144,6 +4403,7 @@ const GEAR_SET_DEFS = {
   setInterval(vaultTooltipTick, 400);
   setInterval(gearCompareTick, 180);
   setInterval(marketSortTick, 300);
+  setInterval(teamMapTick, 250);
   vaultLoadPrices();
   setTimeout(() => void checkCelebrations(), 4000);
   document.addEventListener('visibilitychange', () => {
@@ -4193,6 +4453,9 @@ const GEAR_SET_DEFS = {
         refresh: teamEnsureUI,
         sync: teamSyncVisibility,
       };
+    },
+    get mapTeam() {
+      return teamMapDebug();
     },
   };
   try {
