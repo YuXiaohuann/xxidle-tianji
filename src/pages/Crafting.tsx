@@ -41,6 +41,7 @@ export function Crafting() {
   const [quantity, setQuantity] = useState(10);
   const [runnableOnly, setRunnableOnly] = useState(true);
   const [profitableOnly, setProfitableOnly] = useState(false);
+  const [warningFreeOnly, setWarningFreeOnly] = useState(false);
   const [qualities, setQualities] = useState<Quality[]>([...QUALITY_ORDER]);
 
   useEffect(() => {
@@ -81,6 +82,7 @@ export function Crafting() {
     .filter((entry) => {
       if (runnableOnly && entry.locked) return false;
       if (profitableOnly && entry.econ.profit <= 0) return false;
+      if (warningFreeOnly && (entry.priceWarning || entry.tradeWarning)) return false;
       if (!qualities.includes(entry.quality)) return false;
       if (skill !== 'all' && entry.recipe.skill !== skill) return false;
       const haystack = `${entry.recipe.name} ${QUALITY_LABEL[entry.quality]} ${QUALITY_LABEL[entry.quality]}${entry.recipe.name} ${entry.recipe.id}`;
@@ -99,7 +101,7 @@ export function Crafting() {
       if (sortKey === 'xp') return (a.econ.xpPerHour - b.econ.xpPerHour) * direction;
       if (sortKey === 'margin') return (a.econ.margin - b.econ.margin) * direction;
       return (a.econ.profitPerHour - b.econ.profitPerHour) * direction;
-    }), [entries, runnableOnly, profitableOnly, qualities, skill, search, sortKey, direction]);
+    }), [entries, runnableOnly, profitableOnly, warningFreeOnly, qualities, skill, search, sortKey, direction]);
 
   const selected = filtered.find((e) => e.recipe.id === selectedId)
     ?? filtered.find((e) => !e.locked)
@@ -134,6 +136,7 @@ export function Crafting() {
     setSkill('all');
     setRunnableOnly(true);
     setProfitableOnly(false);
+    setWarningFreeOnly(false);
     setQualities([...QUALITY_ORDER]);
   };
 
@@ -194,6 +197,13 @@ export function Crafting() {
                   title="只显示利润为正的配方"
                 >
                   正收益
+                </button>
+                <button
+                  className={`btn btn-sm ${warningFreeOnly ? 'border-jade/40 text-jade' : 'btn-ghost'}`}
+                  onClick={() => setWarningFreeOnly((value) => !value)}
+                  title="只显示没有缺价或成交不足警告的配方"
+                >
+                  无警告
                 </button>
                 <div className="relative">
                   <Search size={12} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted" />
