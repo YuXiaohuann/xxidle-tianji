@@ -101,6 +101,7 @@ const marketItemSchema = z.object({
 const marketSchema = z.object({
   at: z.union([z.number(), z.string()]).optional(),
   items: z.array(marketItemSchema).optional(),
+  full: z.boolean().optional(),
 });
 
 const payloadSchema = z.object({
@@ -263,5 +264,5 @@ function normalizeMarket(raw: z.infer<typeof marketSchema>): ImportedMarket {
       sellQty: item.sellQty ?? item.qty,
     });
   });
-  return { at, items };
+  return { at, items, full: raw.full === true };
 }

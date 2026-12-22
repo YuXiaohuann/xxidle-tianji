@@ -5,8 +5,8 @@
 
 当前基线（以 `src/version.ts` 和用户脚本头为准）：
 
-- 站点版本：`0.3.8`
-- 用户脚本版本：`0.8.33`
+- 站点版本：`0.3.9`
+- 用户脚本版本：`0.8.34`
 - 桥接协议：`1`
 
 ## 1. 先做这三件事
@@ -148,6 +148,7 @@ xxidle.com 游戏标签页
 - 设置里的取价口径在 `settings.priceRules`：产出默认 `sell`、消耗默认 `buy`、制作材料默认 `buy`、缺失时默认回退 `merchant`。`settings.taxRate` 默认 3%，`fee` 默认 0。不要静默改动这些默认值；用户手动改过的值必须保留。
 - 计算入口在 `src/lib/calc.ts`（`marketUnitPrice`、`recipeEconomics`、`taskEconomics`、`combatEstimate`），价格回退判断在 `src/lib/prices.ts`。改公式要在页面上体现口径和结果，不要只改其中一处。
 - 动态游戏数据：游戏页脚本 `ensureGameData()` 通过 GM_xmlhttpRequest 拉取 `https://xxidle.com/` HTML，取 `/assets/index-*.js` 与 `/assets/island-chores-*.js` 文件名生成指纹；用注入的 module script `import()` 当前 `island-chores` chunk，按字段结构（不是压缩后的导出变量名）识别 `items/works/farms/monsters/skills/xpTable/variantPrices`，写 GM `tianji-game-data-v1`。天机阁打开时 `checkSiteGameDataVersion()` 比对指纹；变化则删除 localStorage 旧缓存、清 GM 旧数据并写 `tianji-game-data-request` 请求游戏页重读；新数据经 GM_addValueChangeListener 写回 localStorage 并刷新页面。`src/data/runtimeGameData.ts` 必须在 App/seed 动态 import 前加载（见 `main.tsx`），`real.ts` 的构建函数接收 RawGameData；本地无数据才用 `game-data.json` 兜底。
+- 完整行情清理：脚本只在收到 `market_summary.full === true` 时置 `state.marketFull=true`，`buildPayload().market.full` 随快照传给站点；Zod 的 `marketSchema`/`normalizeMarket` 保留该标记。`useStore.importSnapshot` 仅在 `market.full===true` 时删除本次未出现、来源为 `import` 的旧价格（`custom` 手动价转成 manual 条目保留）；局部导入、旧脚本（无 full 标记）和手动价格不清理。`market.full` 是快照可选字段，不改变桥接协议版本。
 - 装备类成品（`category === 'equip'` 且没有 `tool` 字段；**不含工具**）没有稳定成品价：`recipeEconomics` 返回 `costOnly: true`，产出价值与税费为 0，制作页只展示材料成本，不参与利润排行；坊市最佳产出路线会跳过 `costOnly` 配方。工具类（`item.tool` 存在）不在此规则内，仍按成品价格计算利润。不要再用装备类成品的旧价格记录计算利润。
 - 采集/种植的仓库往返、移速、工具强化、百艺加成等逻辑分散在 `src/pages/Gathering.tsx`、`src/lib/bonuses.ts`、`src/lib/sect.ts` 和脚本的 ETA 代码中；改一处要确认另一处期望一致。
 - 仓库排序、总价、商人更优提醒、物品悬浮窗市场价的实现都在用户脚本的仓库分区：排序按**总价**（单价 × 数量），按买方最高价时用净价（买方最高价 × (1 − 税率)）与商人价比较；悬浮窗插在含「商人收购 + 灵石」的最小容器之后，税率取捕获到的 `marketTaxPercent`，缺失时回落 5。改 DOM 选择器时用真实仓库结构回归。

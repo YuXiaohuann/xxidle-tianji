@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.33
+// @version      0.8.34
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），自动读取游戏物品/商人价/配方等静态数据，支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、收获记录坊市对比与利润（打开时按需刷新行情）、队伍近1小时战斗统计、舆图队友坐标与队友离线提醒、天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -32,7 +32,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.33';
+  const SCRIPT_VERSION = '0.8.34';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const GAME_DATA_KEY = 'tianji-game-data-v1';
@@ -511,6 +511,8 @@
     marketPending: false,
     marketAt: 0,
     marketQuotesAt: 0,
+    /** 是否已收到一次游戏的完整 market_summary；只有完整行情导入才清理旧价。 */
+    marketFull: false,
     marketItems: new Map(),
     marketMessages: 0,
     marketTaxPercent: null,
@@ -1127,7 +1129,11 @@
   }
 
   function ingestMarketRows(rows, clear) {
-    if (clear) state.marketItems.clear();
+    if (clear) {
+      state.marketItems.clear();
+      state.marketFull = true;
+      state.marketAt = Date.now();
+    }
     const list = Array.isArray(rows)
       ? rows
       : rows && typeof rows === 'object'
@@ -1415,7 +1421,9 @@
               source: 'userscript',
             }
           : undefined,
-      market: marketItems.length ? { at: state.marketAt || Date.now(), items: marketItems } : undefined,
+      market: marketItems.length || state.marketFull
+        ? { at: state.marketAt || Date.now(), items: marketItems, full: state.marketFull === true }
+        : undefined,
       meta: {
         importId: importId || `sync-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         bridgeProtocol: BRIDGE_PROTOCOL,

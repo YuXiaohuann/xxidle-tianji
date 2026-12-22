@@ -273,16 +273,18 @@ export const useStore = create<StoreState>()(
         let snapshots = s.snapshots.slice();
         let marketCount = 0;
         let snapshotAdded = false;
+        const updatedPriceIds = new Set<string>();
 
-        if (payload.market && payload.market.items.length > 0) {
+        const importedMarket = payload.market;
+        if (importedMarket && (importedMarket.items.length > 0 || importedMarket.full === true)) {
           // 旧版本把普通品质的 `_q_ordinary` 当成未知物品存过；导入时清理掉。
           customItems = customItems.filter((item) => !/_q_ordinary$/i.test(item.id));
           const catalog = [...ITEMS, ...customItems];
           const catalogMap = new Map(catalog.map((item) => [item.id, item]));
           const snapshotPrices: PriceSnapshot['prices'] = {};
-          const at = payload.market.at || Date.now();
+          const at = importedMarket.at || Date.now();
 
-          const entries = payload.market.items
+          const entries = importedMarket.items
             .map((market) => {
               const rawId = (market.id || market.name || '').trim();
               const rawName = (market.name || market.id || '').trim();
@@ -326,6 +328,7 @@ export const useStore = create<StoreState>()(
             const buy = market.buy;
             const sell = market.sell;
             if (buy == null && sell == null && market.trade == null) return;
+            updatedPriceIds.add(item.id);
             prices[item.id] = {
               itemId: item.id,
               ...(buy == null ? {} : { buy: Math.max(0, buy) }),
@@ -374,6 +377,20 @@ export const useStore = create<StoreState>()(
               applyPrice(item, entry.market, entry.quality);
             }
           });
+
+          if (importedMarket.full === true) {
+            // 完整行情没有出现的旧导入价已经过期；保留用户手动编辑过的价格。
+            Object.keys(prices).forEach((id) => {
+              if (updatedPriceIds.has(id)) return;
+              const old = prices[id];
+              if (!old || old.source !== 'import') return;
+              if (old.custom != null) {
+                prices[id] = { itemId: id, custom: old.custom, updatedAt: old.updatedAt, source: 'manual' };
+              } else {
+                delete prices[id];
+              }
+            });
+          }
 
           if (marketCount > 0) {
             const previous = snapshots[snapshots.length - 1];

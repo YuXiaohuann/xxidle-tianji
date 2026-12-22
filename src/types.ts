@@ -296,6 +296,8 @@ export interface ImportedMarketItem {
 export interface ImportedMarket {
   at: number;
   items: ImportedMarketItem[];
+  /** 游戏下发了完整 market_summary；只有完整行情才允许清理本次未出现的旧导入价。 */
+  full?: boolean;
 }
 
 export interface SnapshotPayload {
