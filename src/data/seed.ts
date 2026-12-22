@@ -7,7 +7,8 @@ import type {
   Recipe,
   SkillMeta,
 } from '../types';
-import { FARM_TASKS, REAL_ITEMS, REAL_RECIPES, REAL_TASKS } from './real';
+import { buildFarmTasks, buildRealItems, buildRealRecipes, buildRealTasks } from './real';
+import { getActiveGameData } from './runtimeGameData';
 
 export const CATEGORY_META: Record<Category, { name: string; color: string }> = {
   ore: { name: '矿石', color: '#7dd3fc' },
@@ -71,9 +72,10 @@ export function realmName(id?: string, stage = 1): string {
 }
 
 
-export const ITEMS: Item[] = REAL_ITEMS;
-export const RECIPES: Recipe[] = REAL_RECIPES;
-export const GATHER_TASKS: GatherTask[] = [...REAL_TASKS, ...FARM_TASKS];
+const rawGameData = getActiveGameData();
+export const ITEMS: Item[] = buildRealItems(rawGameData);
+export const RECIPES: Recipe[] = buildRealRecipes(rawGameData);
+export const GATHER_TASKS: GatherTask[] = [...buildRealTasks(rawGameData), ...buildFarmTasks(rawGameData, ITEMS)];
 
 export const ITEM_BY_ID: Record<string, Item> = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 

@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.30
-// @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、收获记录坊市对比与利润、队伍近1小时战斗统计、舆图队友坐标与队友离线提醒、天机阁站内同步
+// @version      0.8.31
+// @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），自动读取游戏物品/商人价/配方等静态数据，支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、收获记录坊市对比与利润、队伍近1小时战斗统计、舆图队友坐标与队友离线提醒、天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
 // @match        https://cdn.xxidle.com/*
@@ -20,6 +20,8 @@
 // @grant        GM_notification
 // @grant        GM_xmlhttpRequest
 // @connect      xxidle-tianji.pages.dev
+// @connect      xxidle.com
+// @connect      www.xxidle.com
 // @noframes
 // ==/UserScript==
 
@@ -30,12 +32,86 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.30';
+  const SCRIPT_VERSION = '0.8.31';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
+  const GAME_DATA_KEY = 'tianji-game-data-v1';
+  const GAME_DATA_REQUEST_KEY = 'tianji-game-data-request';
+  const GAME_HTML_URL = 'https://xxidle.com/';
   const gmGet = typeof GM_getValue === 'function' ? GM_getValue : null;
   const gmSet = typeof GM_setValue === 'function' ? GM_setValue : null;
   const gmWatch = typeof GM_addValueChangeListener === 'function' ? GM_addValueChangeListener : null;
+  // 游戏页提取到的商人价（基础物品 + 全部品质/五行变体），供仓库与收获记录按当前客户端价格计算。
+  const dynamicGameMerchant = { items: null, variantPrices: null };
+
+  function gameFetchText(url) {
+    return new Promise((resolve, reject) => {
+      if (typeof GM_xmlhttpRequest === 'function') {
+        GM_xmlhttpRequest({
+          method: 'GET',
+          url,
+          nocache: true,
+          timeout: 15000,
+          onload: (response) => {
+            if (response.status >= 200 && response.status < 300) resolve(response.responseText || '');
+            else reject(new Error('HTTP ' + response.status));
+          },
+          onerror: () => reject(new Error('network error')),
+          ontimeout: () => reject(new Error('timeout')),
+        });
+        return;
+      }
+      fetch(url, { cache: 'no-store' }).then((response) => {
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.text();
+      }).then(resolve, reject);
+    });
+  }
+
+  function parseGameFingerprintFromHtml(html) {
+    if (typeof html !== 'string') return null;
+    const assets = [...new Set(html.match(/\/assets\/[A-Za-z0-9_.-]+\.js/g) || [])].sort();
+    const index = assets.find((path) => /\/assets\/index-[^/]+\.js$/.test(path)) || '';
+    const islandChores = assets.find((path) => /\/assets\/island-chores-[^/]+\.js$/.test(path)) || '';
+    if (!index || !islandChores) return null;
+    return { fingerprint: `${index}|${islandChores}`, index, islandChores };
+  }
+
+  async function fetchGameFingerprintViaHtml() {
+    const html = await gameFetchText(`${GAME_HTML_URL}?_=${Date.now()}`);
+    const info = parseGameFingerprintFromHtml(html);
+    if (!info) throw new Error('游戏页面未找到入口脚本');
+    return info;
+  }
+
+  function applyDynamicMerchantData(data) {
+    if (!data || typeof data !== 'object') return;
+    const items = Object.create(null);
+    if (Array.isArray(data.items)) {
+      for (const item of data.items) {
+        if (item && typeof item.id === 'string') items[item.id] = item;
+      }
+    }
+    dynamicGameMerchant.items = items;
+    dynamicGameMerchant.variantPrices = data.variantPrices && typeof data.variantPrices === 'object'
+      ? data.variantPrices
+      : null;
+  }
+
+  function dynamicMerchantPriceForId(rawId) {
+    if (!rawId) return undefined;
+    const id = String(rawId).split('~')[0];
+    const variantPrices = dynamicGameMerchant.variantPrices;
+    if (variantPrices && typeof variantPrices[id] === 'number') return variantPrices[id];
+    const base = id.replace(/(?:_q_[a-z]+)?(?:_e_[a-z]+)?$/i, '');
+    if (variantPrices && typeof variantPrices[base] === 'number') return variantPrices[base];
+    const items = dynamicGameMerchant.items;
+    if (items) {
+      if (items[base] && typeof items[base].salePrice === 'number') return items[base].salePrice;
+      if (items[id] && typeof items[id].salePrice === 'number') return items[id].salePrice;
+    }
+    return undefined;
+  }
 
   // 这个脚本同时注入游戏和天机阁：
   // 游戏侧把只读快照写进 GM 存储；天机阁侧监听页面事件，读同一份 GM 存储。
@@ -47,6 +123,25 @@
   if (page.top !== page.self) return;
 
   function initSiteBridge() {
+    try { page.__TIANJI_SITE__ = { version: SCRIPT_VERSION, protocol: BRIDGE_PROTOCOL }; } catch (error) {}
+    document.addEventListener('tianji-game-data-get', async (event) => {
+      const raw = event && typeof event.detail === 'string' ? event.detail : '';
+      let request;
+      try {
+        request = JSON.parse(raw);
+      } catch (error) {
+        return;
+      }
+      if (!request || request.source !== 'tianji-site' || typeof request.id !== 'string') return;
+      let gameData = null;
+      try {
+        gameData = gmGet ? await gmGet(GAME_DATA_KEY, null) : null;
+      } catch (error) {}
+      document.dispatchEvent(new CustomEvent('tianji-game-data-get-response', {
+        detail: JSON.stringify({ source: 'tianji-script', id: request.id, gameData: gameData || null }),
+      }));
+    });
+
     document.addEventListener('tianji-refresh-request', async (event) => {
       const raw = event && typeof event.detail === 'string' ? event.detail : '';
       let request;
@@ -94,6 +189,281 @@
       }
       document.dispatchEvent(new CustomEvent('tianji-sync-response', { detail: JSON.stringify(reply) }));
     });
+    initSiteGameDataSync();
+  }
+
+  function ensureGameDataBanner(text) {
+    let node = document.getElementById('tianji-game-data-banner');
+    if (!node) {
+      node = document.createElement('div');
+      node.id = 'tianji-game-data-banner';
+      node.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:2147483646;max-width:440px;padding:10px 12px;border:1px solid rgba(214,176,107,.45);border-radius:8px;background:rgba(12,18,16,.96);color:#f3ead8;font-size:12px;line-height:1.5;box-shadow:0 8px 24px rgba(0,0,0,.35);font-family:"Microsoft YaHei","PingFang SC",sans-serif;';
+      (document.body || document.documentElement).appendChild(node);
+    }
+    node.textContent = text;
+    return node;
+  }
+
+  let siteGameDataSyncStarted = false;
+  function initSiteGameDataSync() {
+    if (siteGameDataSyncStarted) return;
+    siteGameDataSyncStarted = true;
+    if (gmWatch) {
+      gmWatch(GAME_DATA_KEY, (_name, _oldValue, newValue, remote) => {
+        if (!remote) return;
+        if (!newValue || typeof newValue !== 'object' || typeof newValue.fingerprint !== 'string') return;
+        let current = null;
+        try { current = JSON.parse(localStorage.getItem(GAME_DATA_KEY) || 'null'); } catch (error) {}
+        if (current && current.fingerprint === newValue.fingerprint) return;
+        try { localStorage.setItem(GAME_DATA_KEY, JSON.stringify(newValue)); } catch (error) {}
+        location.reload();
+      });
+    }
+    window.setTimeout(() => { void checkSiteGameDataVersion(); }, 50);
+  }
+
+  async function checkSiteGameDataVersion() {
+    let info;
+    try {
+      info = await fetchGameFingerprintViaHtml();
+    } catch (error) {
+      return;
+    }
+    if (!info) return;
+    let local = null;
+    try { local = JSON.parse(localStorage.getItem(GAME_DATA_KEY) || 'null'); } catch (error) {}
+    let stored = null;
+    try { stored = gmGet ? await gmGet(GAME_DATA_KEY, null) : null; } catch (error) {}
+    const localFp = local && typeof local.fingerprint === 'string' ? local.fingerprint : '';
+    const storedFp = stored && typeof stored.fingerprint === 'string' ? stored.fingerprint : '';
+    const currentFp = storedFp || localFp;
+    if (currentFp === info.fingerprint) {
+      // GM 里已是最新数据、但本站页面缓存还没同步时，补写缓存并刷新一次让 App 启动时读取。
+      if (storedFp === info.fingerprint && localFp !== info.fingerprint) {
+        try { localStorage.setItem(GAME_DATA_KEY, JSON.stringify(stored)); } catch (error) {}
+        location.reload();
+      }
+      return;
+    }
+    // 游戏版本变化（或本机还没有动态数据）：先删除旧缓存，再请求游戏页重新提取。
+    try { localStorage.removeItem(GAME_DATA_KEY); } catch (error) {}
+    if (storedFp && storedFp !== info.fingerprint) {
+      try { if (gmSet) await gmSet(GAME_DATA_KEY, null); } catch (error) {}
+    }
+    const wasMissing = !storedFp && !localFp;
+    ensureGameDataBanner(wasMissing
+      ? '天机阁正在等待游戏页提供最新的物品、商人价格与配方数据…'
+      : '检测到游戏数据版本更新，正在等待游戏页重新读取…');
+    let requested = false;
+    try {
+      if (gmSet) {
+        await gmSet(GAME_DATA_REQUEST_KEY, Date.now());
+        requested = true;
+      }
+    } catch (error) {}
+    window.setTimeout(() => {
+      const node = document.getElementById('tianji-game-data-banner');
+      if (!node) return;
+      node.textContent = requested
+        ? '游戏版本已更新：请打开一次游戏页（xxidle.com），天机阁会自动读取最新的物品、商人价格与配方。'
+        : '请打开一次游戏页（xxidle.com），天机阁会自动读取最新的物品、商人价格与配方。';
+    }, 2500);
+  }
+
+  // 在游戏页主世界执行：从 island-chores 模块导出里按结构识别静态数据。
+  // 导出变量名是构建时压缩的短名，不能依赖名字。
+  function tianjiExtractGameExports(mod) {
+    var isObject = function (value) { return !!value && typeof value === 'object' && !Array.isArray(value); };
+    var exported = Object.values(mod);
+    var values = [];
+    for (var i = 0; i < exported.length; i += 1) {
+      var item = exported[i];
+      if (item && (typeof item === 'object' || typeof item === 'function')) values.push(item);
+    }
+
+    var baseItems = null;
+    var baseItemsCount = 0;
+    var richItems = null;
+    var richItemsCount = 0;
+    for (var vi = 0; vi < values.length; vi += 1) {
+      var value = values[vi];
+      if (!isObject(value)) continue;
+      var keys = Object.keys(value);
+      if (keys.length < 100 || keys.length > 6000) continue;
+      var sample = value[keys[0]];
+      if (!isObject(sample) || typeof sample.name !== 'string' || typeof sample.salePrice !== 'number' || typeof sample.category !== 'string') continue;
+      var nonBase = 0;
+      for (var ki = 0; ki < keys.length; ki += 1) {
+        var key = keys[ki];
+        var entry = value[key];
+        if (/_q_|_e_|~/.test(key) || (isObject(entry) && typeof entry.baseId === 'string')) nonBase += 1;
+      }
+      if (nonBase <= keys.length * 0.05) {
+        if (keys.length > baseItemsCount) {
+          baseItemsCount = keys.length;
+          baseItems = value;
+        }
+      } else if (keys.length > richItemsCount) {
+        richItemsCount = keys.length;
+        richItems = value;
+      }
+    }
+    if (!baseItems && richItems) {
+      var fallback = {};
+      for (var rk = 0; rk < Object.keys(richItems).length; rk += 1) {
+        var richKey = Object.keys(richItems)[rk];
+        var richEntry = richItems[richKey];
+        if (!/_q_|_e_|~/.test(richKey) && isObject(richEntry) && typeof richEntry.baseId !== 'string') fallback[richKey] = richEntry;
+      }
+      baseItems = fallback;
+    }
+    if (!baseItems) throw new Error('未找到游戏物品表');
+    var items = [];
+    var itemKeys = Object.keys(baseItems);
+    for (var ik = 0; ik < itemKeys.length; ik += 1) {
+      var itemId = itemKeys[ik];
+      var baseItem = baseItems[itemId];
+      if (!isObject(baseItem)) continue;
+      var rich = richItems && isObject(richItems[itemId]) ? richItems[itemId] : null;
+      var merged = Object.assign({}, rich || {}, baseItem);
+      merged.id = itemId;
+      items.push(merged);
+    }
+    if (items.length < 10) throw new Error('游戏物品表为空');
+
+    var variantPrices = null;
+    var variantPriceCount = 0;
+    for (var pi = 0; pi < values.length; pi += 1) {
+      var priceMap = values[pi];
+      if (!isObject(priceMap)) continue;
+      var priceKeys = Object.keys(priceMap);
+      if (priceKeys.length < 100 || priceKeys.length > 10000) continue;
+      var numericCount = 0;
+      var qualityKeyCount = 0;
+      for (var pk = 0; pk < priceKeys.length; pk += 1) {
+        var priceKey = priceKeys[pk];
+        if (typeof priceMap[priceKey] === 'number') numericCount += 1;
+        if (/_q_/.test(priceKey)) qualityKeyCount += 1;
+      }
+      if (numericCount === priceKeys.length && qualityKeyCount > 0 && priceKeys.length > variantPriceCount) {
+        variantPriceCount = priceKeys.length;
+        variantPrices = priceMap;
+      }
+    }
+    if (!variantPrices && richItems) {
+      variantPrices = {};
+      var richKeys = Object.keys(richItems);
+      for (var rp = 0; rp < richKeys.length; rp += 1) {
+        var richPriceEntry = richItems[richKeys[rp]];
+        if (isObject(richPriceEntry) && typeof richPriceEntry.salePrice === 'number') variantPrices[richKeys[rp]] = richPriceEntry.salePrice;
+      }
+    }
+
+    var works = null;
+    var monsters = null;
+    var farms = null;
+    var skills = null;
+    var xpTable = null;
+    for (var ai = 0; ai < values.length; ai += 1) {
+      var arr = values[ai];
+      if (!Array.isArray(arr) || arr.length === 0) continue;
+      var first = arr[0];
+      if (arr.length >= 30 && isObject(first) && typeof first.id === 'string' && typeof first.skill === 'string' && typeof first.durationMs === 'number' && isObject(first.inputs) && isObject(first.outputs)) {
+        if (!works || arr.length > works.length) works = arr;
+      }
+      if (arr.length >= 20 && isObject(first) && typeof first.id === 'string' && typeof first.name === 'string' && typeof first.element === 'string' && first.band !== undefined) {
+        if (!monsters || arr.length > monsters.length) monsters = arr;
+      }
+      if (arr.length >= 3 && arr.length <= 60 && isObject(first) && typeof first.seed === 'string' && typeof first.growMs === 'number' && typeof first.yield === 'number') {
+        var farmsOk = true;
+        for (var fi = 0; fi < arr.length; fi += 1) {
+          var farm = arr[fi];
+          if (!isObject(farm) || typeof farm.seed !== 'string' || typeof farm.growMs !== 'number' || typeof farm.yield !== 'number') { farmsOk = false; break; }
+        }
+        if (farmsOk && (!farms || arr.length > farms.length)) farms = arr;
+      }
+      if (arr.length >= 10 && arr.length <= 40 && isObject(first) && typeof first.id === 'string' && typeof first.name === 'string' && typeof first.enabled === 'boolean') {
+        var skillsOk = true;
+        for (var si = 0; si < arr.length; si += 1) {
+          var skill = arr[si];
+          if (!isObject(skill) || typeof skill.id !== 'string' || typeof skill.name !== 'string' || typeof skill.enabled !== 'boolean') { skillsOk = false; break; }
+        }
+        if (skillsOk && (!skills || arr.length > skills.length)) skills = arr;
+      }
+      if (arr.length >= 100 && typeof first === 'number' && first === 0) {
+        var xpOk = true;
+        for (var xi = 0; xi < arr.length; xi += 1) {
+          if (typeof arr[xi] !== 'number') { xpOk = false; break; }
+        }
+        if (xpOk && (!xpTable || arr.length > xpTable.length)) xpTable = arr;
+      }
+    }
+    if (!works || works.length < 10) throw new Error('未找到游戏工作/配方表');
+    return {
+      items: items,
+      works: works,
+      farms: farms || [],
+      monsters: monsters || [],
+      skills: skills || [],
+      xpTable: xpTable || [],
+      variantPrices: variantPrices || {},
+      extractorVersion: 1,
+    };
+  }
+
+  function extractGameDataFromGameModule(url) {
+    return new Promise((resolve, reject) => {
+      const nonce = `tgd-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      let settled = false;
+      const onResult = (event) => {
+        let message;
+        try { message = JSON.parse(event.detail); } catch (error) { return; }
+        if (!message || message.nonce !== nonce) return;
+        finish(message.ok ? null : new Error(message.error || '读取游戏静态数据失败'), message.ok ? message.data : null);
+      };
+      const timer = window.setTimeout(() => finish(new Error('读取游戏静态数据超时')), 20000);
+      const finish = (error, data) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        document.removeEventListener('tianji-game-data-result', onResult);
+        if (error) reject(error);
+        else resolve(data);
+      };
+      document.addEventListener('tianji-game-data-result', onResult);
+      try {
+        const script = document.createElement('script');
+        script.type = 'module';
+        script.textContent = "import(" + JSON.stringify(url) + ").then(function(mod){try{var extractor=" + tianjiExtractGameExports.toString() + ";var data=extractor(mod);document.dispatchEvent(new CustomEvent('tianji-game-data-result',{detail:JSON.stringify({nonce:" + JSON.stringify(nonce) + ",ok:true,data:data})}));}catch(error){document.dispatchEvent(new CustomEvent('tianji-game-data-result',{detail:JSON.stringify({nonce:" + JSON.stringify(nonce) + ",ok:false,error:String(error&&error.message||error)})}));}}).catch(function(error){document.dispatchEvent(new CustomEvent('tianji-game-data-result',{detail:JSON.stringify({nonce:" + JSON.stringify(nonce) + ",ok:false,error:String(error&&error.message||error)})}));});";
+        (document.head || document.documentElement).appendChild(script);
+        script.remove();
+      } catch (error) {
+        finish(error);
+      }
+    });
+  }
+
+  let gameDataSyncing = false;
+  async function ensureGameData(force) {
+    if (!isGame || gameDataSyncing) return;
+    gameDataSyncing = true;
+    try {
+      const info = await fetchGameFingerprintViaHtml();
+      let stored = null;
+      try { stored = gmGet ? await gmGet(GAME_DATA_KEY, null) : null; } catch (error) {}
+      if (!force && stored && stored.fingerprint === info.fingerprint && stored.data) {
+        applyDynamicMerchantData(stored.data);
+        return;
+      }
+      const data = await extractGameDataFromGameModule(location.origin + info.islandChores);
+      const envelope = { kind: 'xxidle-game-data', version: 1, fingerprint: info.fingerprint, capturedAt: Date.now(), data };
+      if (gmSet) await gmSet(GAME_DATA_KEY, envelope);
+      applyDynamicMerchantData(data);
+    } catch (error) {
+      console.warn('[天机阁] 读取游戏静态数据失败', error);
+    } finally {
+      gameDataSyncing = false;
+    }
   }
 
 
@@ -554,6 +924,7 @@
 
     if (data.t === 'welcome') {
       state.welcome = data;
+      void ensureGameData(false);
     }
     if (data.t === 'game' && data.save) state.save = data.save;
     if (data.t === 'game_patch' && data.set) {
@@ -2984,6 +3355,8 @@ const GEAR_SET_DEFS = {
       return Number(value) || 0;
     }
     if (mode === 'merchant') {
+      const dynamicPrice = dynamicMerchantPriceForId(id);
+      if (typeof dynamicPrice === 'number' && Number.isFinite(dynamicPrice) && dynamicPrice > 0) return dynamicPrice;
       const entry = vaultPrices && (vaultPrices[id] || vaultPrices[base]);
       const sale = entry && typeof entry === 'object' ? Number(entry.salePrice) : Number(entry);
       const quality = slot.getAttribute('data-item-quality') || 'ordinary';
@@ -3284,6 +3657,8 @@ const GEAR_SET_DEFS = {
   function activityMerchantUnitPrice(itemId) {
     const id = String(itemId || '').split('~')[0];
     if (!id) return 0;
+    const dynamicPrice = dynamicMerchantPriceForId(itemId);
+    if (typeof dynamicPrice === 'number' && Number.isFinite(dynamicPrice) && dynamicPrice > 0) return dynamicPrice;
     const base = id.replace(/_q_[a-z]+(?:_e_[a-z]+)?$/, '').replace(/_e_[a-z]+$/, '');
     const price = Number(ACTIVITY_MERCHANT_PRICES[id] ?? ACTIVITY_MERCHANT_PRICES[base]);
     return Number.isFinite(price) && price > 0 ? price : 0;
@@ -4509,6 +4884,12 @@ const GEAR_SET_DEFS = {
   setInterval(activityMarketTick, 500);
   setInterval(teamMapTick, 250);
   setInterval(teamTelemetryTick, 1000);
+  if (gmWatch) {
+    gmWatch(GAME_DATA_REQUEST_KEY, (_name, _oldValue, newValue, remote) => {
+      if (remote && newValue) void ensureGameData(true);
+    });
+  }
+  window.setTimeout(() => { void ensureGameData(false); }, 1200);
   vaultLoadPrices();
   setTimeout(() => void checkCelebrations(), 4000);
   document.addEventListener('visibilitychange', () => {

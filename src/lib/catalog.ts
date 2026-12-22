@@ -1,11 +1,7 @@
 import type { Item } from '../types';
 import { RECIPES } from '../data/seed';
-import { qualityItemName, qualityRank, type Quality } from './items';
-
-/** 游戏商人收购价按品质每档 +10%（与用户脚本、配装页的口径一致）。 */
-function merchantBasePrice(base: Item, quality: Quality): number {
-  return Math.max(1, Math.round(base.basePrice * (1 + qualityRank(quality) * 0.1)));
-}
+import { getVariantMerchantPrice } from '../data/runtimeGameData';
+import { qualityItemName, type Quality } from './items';
 
 /**
  * 基础目录 + 配方里出现的品质变体别名。
@@ -21,6 +17,8 @@ export function buildItemMap(items: Item[]): Record<string, Item> {
       const quality = match[1] as Quality;
       const base = map[itemId.slice(0, -match[0].length)];
       if (!base) return;
+      // 游戏导出的商人价不区分品质；动态数据里取不到变体价时直接沿用基础价，不再按品质加价。
+      const basePrice = getVariantMerchantPrice(itemId) ?? base.basePrice;
       const existing = map[itemId];
       if (existing) {
         // 行情导入的 customItems 只有价格/品质，没有 tool/gear 等游戏数据；用基底补齐。
@@ -30,7 +28,7 @@ export function buildItemMap(items: Item[]): Record<string, Item> {
           id: itemId,
           name: existing.name || qualityItemName(base.name, quality),
           quality: existing.quality || quality,
-          basePrice: merchantBasePrice(base, quality),
+          basePrice,
           tool: existing.tool ?? base.tool,
         };
         return;
@@ -40,7 +38,7 @@ export function buildItemMap(items: Item[]): Record<string, Item> {
         id: itemId,
         name: qualityItemName(base.name, quality),
         quality,
-        basePrice: merchantBasePrice(base, quality),
+        basePrice,
       };
     });
   });

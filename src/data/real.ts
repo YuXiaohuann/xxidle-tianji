@@ -1,9 +1,8 @@
-import gameData from './game-data.json';
 import type { Category, GatherTask, Item, Recipe } from '../types';
 import { QUALITY_ORDER } from '../lib/items';
 import type { Quality } from '../lib/items';
 
-interface RawItem {
+export interface RawItem {
   id: string;
   name: string;
   category: string;
@@ -15,13 +14,13 @@ interface RawItem {
   tool?: { skill?: string; level?: number; speedBonus?: number };
 }
 
-interface RawVariant {
+export interface RawVariant {
   inputs?: Record<string, number>;
   outputs?: Record<string, number>;
   degradedOutputs?: Record<string, number>;
 }
 
-interface RawWork {
+export interface RawWork {
   id: string;
   name: string;
   location?: string;
@@ -49,6 +48,17 @@ interface RawWork {
     xp: number;
     randomOutputs?: Array<{ weight: number; outputs: Record<string, number> }>;
   }>;
+}
+
+export interface RawGameData {
+  items: RawItem[];
+  works: RawWork[];
+  farms: RawFarm[];
+  monsters?: unknown[];
+  skills?: unknown[];
+  xpTable?: number[];
+  /** 游戏导出的全部品质/五行变体商人价，key 为物品 ID。 */
+  variantPrices?: Record<string, number>;
 }
 
 const CATEGORY_MAP: Record<string, Category> = {
@@ -99,7 +109,8 @@ function tierOf(level: number): number {
   return 1;
 }
 
-export const REAL_ITEMS: Item[] = (gameData.items as unknown as RawItem[]).map((raw) => {
+export function buildRealItems(data: RawGameData): Item[] {
+  return (data.items ?? []).map((raw) => {
   const gearLevel = raw.gear?.realmId ? REALM_LEVEL[raw.gear.realmId] ?? 1 : 0;
   const level = raw.tool?.level ?? (gearLevel ? gearLevel + (raw.gear?.stage ?? 0) : 1);
   return {
@@ -116,7 +127,8 @@ export const REAL_ITEMS: Item[] = (gameData.items as unknown as RawItem[]).map((
       ? { skill: raw.tool.skill, level: raw.tool.level ?? 1, speedBonus: raw.tool.speedBonus ?? 0 }
       : undefined,
   };
-});
+  });
+}
 
 function qualityItemId(itemId: string, quality: Quality): string {
   return quality === 'ordinary' ? itemId : `${itemId}_q_${quality}`;
@@ -187,7 +199,8 @@ function recipeName(rawName: string): string {
   return rawName.replace(RECIPE_ACTION_PREFIX_RE, '');
 }
 
-export const REAL_RECIPES: Recipe[] = (gameData.works as unknown as RawWork[])
+export function buildRealRecipes(data: RawGameData): Recipe[] {
+  return (data.works ?? [])
   .filter((work) => work.kind === 'crafting' && work.outputs && Object.keys(work.outputs).length > 0)
   .flatMap((work) => {
     const storedVariants = work.qualityVariants;
@@ -218,6 +231,7 @@ export const REAL_RECIPES: Recipe[] = (gameData.works as unknown as RawWork[])
     });
   })
   .filter((recipe) => recipe.inputs.length > 0 && recipe.outputs.length > 0);
+}
 
 const TASK_KIND: Record<string, GatherTask['kind']> = {
   mining: 'gather',
@@ -228,7 +242,8 @@ const TASK_KIND: Record<string, GatherTask['kind']> = {
   husbandry: 'husbandry',
 };
 
-export const REAL_TASKS: GatherTask[] = (gameData.works as unknown as RawWork[])
+export function buildRealTasks(data: RawGameData): GatherTask[] {
+  return (data.works ?? [])
   .filter((work) => (!work.kind || work.kind === 'gather') && TASK_KIND[work.skill])
   .map((work) => {
     const outputs = Object.entries(work.outputs ?? {})
@@ -249,8 +264,9 @@ export const REAL_TASKS: GatherTask[] = (gameData.works as unknown as RawWork[])
     };
   })
   .filter((task) => task.outputs.length > 0);
+}
 
-interface RawFarm {
+export interface RawFarm {
   id: string;
   kind: string;
   seed: string;
@@ -263,9 +279,10 @@ interface RawFarm {
   island?: boolean;
 }
 
-const REAL_FARM_TASKS: GatherTask[] = (gameData.farms as unknown as RawFarm[]).map((farm) => {
-  const item = REAL_ITEMS.find((entry) => entry.id === farm.id);
-  return {
+function buildRealFarmTasks(data: RawGameData, items: Item[]): GatherTask[] {
+  return (data.farms ?? []).map((farm) => {
+    const item = items.find((entry) => entry.id === farm.id);
+    return {
     id: `farm_${farm.id}`,
     name: `种植${item?.name ?? farm.id}`,
     skill: 'farming',
@@ -276,12 +293,14 @@ const REAL_FARM_TASKS: GatherTask[] = (gameData.farms as unknown as RawFarm[]).m
     location: farm.island ? '海岛灵田' : '洞府灵田',
     outputs: [{ itemId: farm.id, min: farm.yield, max: farm.yield }],
     note: '来自客户端灵田数据；按一茬成熟时间和基础产出估算。',
-  };
-});
+    };
+  });
+}
 
 /** 洞府种植/饲养：灵田来自客户端 farms 数据，栏舍沿用基础周期。 */
-export const FARM_TASKS: GatherTask[] = [
-  ...REAL_FARM_TASKS,
+export function buildFarmTasks(data: RawGameData, items: Item[]): GatherTask[] {
+  return [
+  ...buildRealFarmTasks(data, items),
   {
     id: 'husbandry_chicken_egg',
     name: '收取鸡蛋',
@@ -306,4 +325,5 @@ export const FARM_TASKS: GatherTask[] = [
     outputs: [{ itemId: 'sheep_milk', min: 2, max: 3 }],
     note: '按基础收取周期估算。',
   },
-];
+  ];
+}
