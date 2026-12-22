@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.31
+// @version      0.8.32
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），自动读取游戏物品/商人价/配方等静态数据，支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、收获记录坊市对比与利润、队伍近1小时战斗统计、舆图队友坐标与队友离线提醒、天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -32,7 +32,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.31';
+  const SCRIPT_VERSION = '0.8.32';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const GAME_DATA_KEY = 'tianji-game-data-v1';
@@ -43,6 +43,8 @@
   const gmWatch = typeof GM_addValueChangeListener === 'function' ? GM_addValueChangeListener : null;
   // 游戏页提取到的商人价（基础物品 + 全部品质/五行变体），供仓库与收获记录按当前客户端价格计算。
   const dynamicGameMerchant = { items: null, variantPrices: null };
+  // 站点分支会在顶层 return，因此站点侧会用到的可变状态必须在这里先初始化。
+  let siteGameDataSyncStarted = false;
 
   function gameFetchText(url) {
     return new Promise((resolve, reject) => {
@@ -204,7 +206,6 @@
     return node;
   }
 
-  let siteGameDataSyncStarted = false;
   function initSiteGameDataSync() {
     if (siteGameDataSyncStarted) return;
     siteGameDataSyncStarted = true;
