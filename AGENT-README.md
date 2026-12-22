@@ -6,7 +6,7 @@
 当前基线（以 `src/version.ts` 和用户脚本头为准）：
 
 - 站点版本：`0.3.3`
-- 用户脚本版本：`0.8.29`
+- 用户脚本版本：`0.8.30`
 - 桥接协议：`1`
 
 ## 1. 先做这三件事
@@ -19,7 +19,7 @@
 
 - 一个**纯静态、本地优先**的 React 18 + TypeScript + Vite 4 单页应用，无后端、无账号、无统计。
 - 一个**单文件用户脚本** `public/xxidle-tianji.user.js`。它同时注入游戏页和本站页：
-  - 游戏页：只读旁路捕获游戏 WebSocket 帧并写入 GM 存储；队伍追踪只记录队友列表与实体的进入、移动、离开，供舆图队友坐标和离线提醒使用，不改写原帧或玩家显示设置。同时注入动作计时、百艺预计、通知设置、仓库排序、悬浮市场价、坊市排序与丹药性价比、舆图队友坐标等 UI。
+  - 游戏页：只读旁路捕获游戏 WebSocket 帧并写入 GM 存储；队伍追踪只记录队友列表与实体的进入、移动、离开，供舆图队友坐标、离线提醒和队伍近1小时战斗统计使用，不改写原帧或玩家显示设置。同时注入动作计时、百艺预计、通知设置、仓库排序、悬浮市场价、坊市排序与丹药性价比、舆图队友坐标等 UI。
   - 本站页：作为桥，让站点通过页面事件读取 GM 存储中的快照、写入刷新请求。
 - 游戏数据来自 xxidle 客户端 chunk（`island-chores`）的抽取结果，仓库里是 `src/data/game-data.json`。
 - 用户数据（角色、价格簿、历史快照、设置）只保存在浏览器 `localStorage`，用户脚本自己的设置保存在 GM/本机。
@@ -227,6 +227,8 @@ xxidle.com 游戏标签页
 - 仓库装备旁的附加浮窗只渲染「佩戴中装备」，必须复用游戏原生 `.game.item-overlay-theme .panel.item-popup.item-tooltip` 外壳与 `.item-summary.item-card` / `.item-card-stats` / `.gear-affix-list` / `.item-card-upkeep` / `.item-card-foot` 等类名，样式自动跟随游戏版本；不要恢复自定义对比表、差值列或词条增减标记。外层 `.game.item-overlay-theme.tianji-worn-layer` 与内层 `.panel.item-popup.item-tooltip.tianji-worn-tooltip` 必须保持父子两层，合并到同一节点会被 `.game` 的高度规则撑到整屏；内层必须还原为内容自适应高度。只有悬停 `.warehouse-window` 内带 `gear` 定义的物品、原生 `.item-popup.item-tooltip:not(.tianji-worn-tooltip)` 存在且 `save.battleEquipment[slot]` 可解析时才显示；该部位未装备时隐藏。`vaultTooltipTick` 扫描原生「商人收购」文本时必须排除 `.tianji-worn-tooltip`，避免市场行注入到副本。浮窗定位还要避让 `#tianji-host` 阴影根里可见的 `#open-site` 按钮（`z-index: 2147483647`），否则悬停右侧武器时附窗数值会被按钮盖住。物品串要按客户端格式解析品质/五行后缀、`~d` 耐久、`~e` 强化和 `i` 实例 ID；词条来自 `save.gearInstances[instanceId]`。`GEAR_ITEM_DATA`（含名称、说明、售价、掉落等阶等）、`GEAR_AFFIX_DEFS`、`GEAR_EFFECT_DEFS`、`GEAR_SET_DEFS` 是脚本内嵌数据，游戏更新装备、词条、特效或套装时要同步；品质白字倍率 `GEAR_QUALITY_STAT_MULTIPLIER`、强化每级 `GEAR_ENHANCE_PER_LEVEL` 与评分公式也以客户端当前实现为准：评分底分使用品质索引（`GEAR_QUALITY_ORDER`，普通0~传说4，公式 `(索引+1)*100`），**不要使用 `GEAR_ITEM_DATA` 的 `tier`**；那是装备等阶/掉落地阶，误用它会把非传说装备评分算高。首领遗宝等未渲染的原生字段不影响浮窗样式，改动展示内容时同步 README。
 - 坊市「逛市」列表：React 渲染 `.market-window .exchange-results > .exchange-columns + .exchange-row.market-product`；行内前两个 `.exchange-pill` 分别为买入价、卖出价，无报价（无买单/无卖单）时没有 `.exchange-price`。`marketSortTick` 每 300ms 给两个价格列头补 `button.tianji-market-sort-arrow`（↑升序/↓降序，高亮当前方向，再点恢复默认），只给 `.exchange-results` 临时加 `.tianji-market-sorted`（纵向 flex + 子项 `flex:0 0 auto`，保持原生 44px 行高）并写行内 `style.order`，绝不能移动 React 管理的 DOM 节点；列表重绘后需自动补回箭头、排序和丹药后缀。回灵丹/回春丹（含品质、劣丹）的恢复量在 `MARKET_PILL_RESTORE`（16 个基础物品）；增加修为的聚气丹、养元丹、凝元丹、养婴丹（含劣丹与品质变体，共 40 个）单颗修为在 `MARKET_CULTIVATION_PILL_BASE`（8 个基础物品；注意劣丹的修为不折半）。两类共用 `MARKET_PILL_QUALITY_MULTIPLIER`（普通1/罕见1.2/稀有1.5/史诗2/传说3）。后缀用 `strong[data-tianji-market-cp]::after` 展示，只按当前可见**买入价** ÷ 单颗收益计算（灵石/点气血、灵力或修为），无买入价不显示。改市场 DOM 选择器、收益表或倍率时要同步真实页面回归。
 - 舆图队友坐标：只在游戏的「世界舆图」（`.world-map-window .world-map-surface:not(.local-map-surface)`）叠加，宗门 / 空岛的本地舆图不显示。队伍成员取 `teamTracker.party.members` 中排除自己后的 `teammateNames`；实时位置取 `teamTracker.entities` 中队友的最新 `motion`，由 `teamMapPoseAt` 逐行复刻客户端 `oc`：从 `motion.x/y` 起按 `speed × (now - startAt)` 沿扁平 `waypoints` 插值。世界舆图逻辑宽 `1024`，`zoom = surface.getBoundingClientRect().width / 1024`，标记定位与原生 `.world-map-self` 一样是 `left=(x+0.5)*zoom`、`top=(y+0.5)*zoom`（已用自身标记实测，不要减去区块 origin，那是本地舆图的坐标）。标记层 `.tianji-map-team-layer` 注入 surface，坐标面板 `.tianji-map-team-panel` 注入 stage；`teamMapTick` 每 250ms 原子更新并可在 React 重绘后自愈，不移动、不包裹 React 节点。`teamRecordEnter` / `teamRecordMove` 把最新估算位置写入 `teamMapView.positions`，`leave` 冻结为最后位置；状态分 `live`（实时亮色）、`last`（上次位置与年龄）、`offline`（离线）、`unknown`（未在同屏帧中出现，严禁编造坐标）。信息只来自已收到的同屏帧，不额外发包；`welcome` 时清空位置缓存。改投影、插值或状态逻辑时要用真实组队帧及离线/未知样例回归。 离线提醒复用 `notifySend`（浏览器 Notification 显示为 Windows 通知）：`NOTIFY_DEFAULTS` / `notifyReadSettings` 中的 `teammateOffline:true`、`teammateOfflineMinutes:10`（1–1440 分钟，设置面板 `data-notify="teammateOffline"` 与 `data-teammate-timeout-minutes`）。`notifyCheckEvents` 每 2 秒调用 `notifyCheckTeammateOffline(now)`；`teamMapView.watch` 按队友名记录 `since / lastCoordAt / notified`，只有状态为 `live` 才刷新 `lastCoordAt` 并清除 `notified`，否则超过超时发一次「天机阁 · 队友离线」（含最后已知坐标或尚未获取提示，每名队友独立 tag）；发送成功才置 `notified`，同一缺失阶段不重复，重新获取坐标后再失联可重发；离开队伍即删除 watch，`welcome` 的 `teamMapReset` 清空缓存。
+
+- 队伍近1小时战斗统计：`teamTrackFrame` 捕获 `party_telemetry`，`teamTrackPartyTelemetry` 只接受与 `teamTracker.party.id` 相同的 partyId，并只为当前 `party.members` 里的账号累计。帧样例 `{t:'party_telemetry',partyId,at,members:{'<account>':{dps,dtps,hps,kills,…}}}`，约 2 秒一帧。每个账号用 `TEAM_HISTORY_CAPACITY = ceil(3600000/10000)+2 = 362` 个固定槽位的稀疏数组作环形桶；每桶只有 `start,count,sumDps,maxDps,sumDtps,maxDtps,sumHps,maxHps,kills` 数值，桶对象在槽位复用，严禁按帧往数组 push 或写 localStorage。最多 `TEAM_HISTORY_MAX_ACCOUNTS=8` 个账号，换队/离队/重新握手清空，所以内存上限固定。查询窗口按桶 `start >= Date.now()-3600000` 过滤；桶粒度 10 秒，边界最多约 10 秒。均伤/均承/均疗按收到帧数加权，峰值为单帧最大；`kills` 是「本趟击杀」累计，首帧只建 `lastKills` 基线，后续取正增量和，累计值下降视为新一趟直接取当前值。击杀占比是观测新增击杀份额，不能当收益分配。`teamTelemetryTick` 每秒把 `.tianji-party-history` 追加到 `.party-hud`（`.party-hud-actions` 前），React 重绘丢失后自愈；样式在 `vaultEnsureStyle`，仅在存在队伍及至少一条有效样本时显示。调试读 `window.__TIANJI__.teamHistory` 可检查 `capacityPerAccount/accounts/allocatedBuckets/retainedSamples/rows`；模拟一小时更新时验证槽位与桶对象数不随帧数增长、首帧不吞历史击杀、窗口外桶不参与统计。
 
 ## 10. 版本与发布
 

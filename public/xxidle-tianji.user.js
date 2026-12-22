@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.29
-// @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、收获记录坊市对比与利润、舆图队友坐标与队友离线提醒、天机阁站内同步
+// @version      0.8.30
+// @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、收获记录坊市对比与利润、队伍近1小时战斗统计、舆图队友坐标与队友离线提醒、天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
 // @match        https://cdn.xxidle.com/*
@@ -30,7 +30,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.29';
+  const SCRIPT_VERSION = '0.8.30';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const gmGet = typeof GM_getValue === 'function' ? GM_getValue : null;
@@ -189,11 +189,17 @@
     teamTracker.party = party || null;
     teamTracker.partyLoaded = true;
     teamRecomputeTeammates();
+    if (!party || party.id == null) {
+      teamTelemetryReset(null);
+    } else {
+      teamTelemetrySyncParty(party);
+    }
   }
 
   function teamHandleWelcome(data) {
     teamTracker.entities.clear();
     teamMapReset();
+    teamTelemetryReset(null);
     teamTracker.party = null;
     teamTracker.partyLoaded = false;
     teamTracker.selfName = (data.self && typeof data.self.name === 'string' && data.self.name)
@@ -246,6 +252,10 @@
       teamHandleWelcome(data);
       return;
     }
+    if (data.t === 'party_telemetry') {
+      teamTrackPartyTelemetry(data);
+      return;
+    }
     if ((data.t === 'realm_party' || data.t === 'realm_party_result') && data.party !== undefined) {
       teamHandleParty(data.party);
       return;
@@ -263,6 +273,269 @@
         teamTracker.entities.delete(event.id);
       }
     }
+  }
+
+  // ── 队伍战斗统计：近 1 小时固定容量滚动桶 ──────────────────
+  // party_telemetry 约每 2 秒一帧。按账号聚合到 10 秒桶：桶内只保留计数、
+  // 各类均值累计和、峰值与观测期间新增击杀；每账号固定环形槽位，绝不按帧追加。
+  const TEAM_HISTORY_WINDOW_MS = 60 * 60 * 1000;
+  const TEAM_HISTORY_BUCKET_MS = 10 * 1000;
+  const TEAM_HISTORY_CAPACITY = Math.ceil(TEAM_HISTORY_WINDOW_MS / TEAM_HISTORY_BUCKET_MS) + 2;
+  const TEAM_HISTORY_MAX_ACCOUNTS = 8;
+  const teamTelemetry = {
+    partyId: null,
+    frames: 0,
+    lastAt: 0,
+    accounts: new Map(),
+  };
+
+  function teamTelemetryReset(partyId) {
+    teamTelemetry.partyId = partyId == null ? null : String(partyId);
+    teamTelemetry.frames = 0;
+    teamTelemetry.lastAt = 0;
+    teamTelemetry.accounts.clear();
+  }
+
+  function teamTelemetrySyncParty(party) {
+    const partyId = party && party.id != null ? String(party.id) : null;
+    if (teamTelemetry.partyId !== partyId) teamTelemetryReset(partyId);
+    if (partyId == null) return;
+    const members = Array.isArray(party.members) ? party.members : [];
+    const active = new Set();
+    for (const member of members) {
+      if (!member || member.account == null) continue;
+      const account = String(member.account);
+      active.add(account);
+      let entry = teamTelemetry.accounts.get(account);
+      if (!entry) {
+        if (teamTelemetry.accounts.size >= TEAM_HISTORY_MAX_ACCOUNTS) continue;
+        entry = {
+          account,
+          name: '',
+          primary: '',
+          buckets: new Array(TEAM_HISTORY_CAPACITY),
+          lastKills: null,
+          lastSeenAt: 0,
+        };
+        teamTelemetry.accounts.set(account, entry);
+      }
+      if (typeof member.name === 'string' && member.name) entry.name = member.name;
+      if (typeof member.primary === 'string') entry.primary = member.primary;
+    }
+    for (const account of teamTelemetry.accounts.keys()) {
+      if (!active.has(account)) teamTelemetry.accounts.delete(account);
+    }
+  }
+
+  function teamTelemetryBucket(entry, start) {
+    const slot = Math.floor(start / TEAM_HISTORY_BUCKET_MS) % TEAM_HISTORY_CAPACITY;
+    let bucket = entry.buckets[slot];
+    if (!bucket) {
+      bucket = {
+        start: -1,
+        count: 0,
+        sumDps: 0,
+        maxDps: 0,
+        sumDtps: 0,
+        maxDtps: 0,
+        sumHps: 0,
+        maxHps: 0,
+        kills: 0,
+      };
+      entry.buckets[slot] = bucket;
+    }
+    if (bucket.start !== start) {
+      bucket.start = start;
+      bucket.count = 0;
+      bucket.sumDps = 0;
+      bucket.maxDps = 0;
+      bucket.sumDtps = 0;
+      bucket.maxDtps = 0;
+      bucket.sumHps = 0;
+      bucket.maxHps = 0;
+      bucket.kills = 0;
+    }
+    return bucket;
+  }
+
+  function teamTrackPartyTelemetry(data) {
+    if (!data || !data.members || data.partyId == null) return;
+    const party = teamTracker.party;
+    if (!teamTracker.partyLoaded || !party || String(party.id) !== String(data.partyId)) return;
+    if (teamTelemetry.partyId !== String(data.partyId)) teamTelemetrySyncParty(party);
+    const at = Number(data.at) || Date.now();
+    const start = Math.floor(at / TEAM_HISTORY_BUCKET_MS) * TEAM_HISTORY_BUCKET_MS;
+    teamTelemetry.frames += 1;
+    teamTelemetry.lastAt = at;
+    for (const [rawAccount, sample] of Object.entries(data.members)) {
+      if (!sample || typeof sample !== 'object') continue;
+      const entry = teamTelemetry.accounts.get(String(rawAccount));
+      if (!entry) continue;
+      const dps = Math.max(0, Number(sample.dps) || 0);
+      const dtps = Math.max(0, Number(sample.dtps) || 0);
+      const hps = Math.max(0, Number(sample.hps) || 0);
+      const bucket = teamTelemetryBucket(entry, start);
+      bucket.count += 1;
+      bucket.sumDps += dps;
+      if (dps > bucket.maxDps) bucket.maxDps = dps;
+      bucket.sumDtps += dtps;
+      if (dtps > bucket.maxDtps) bucket.maxDtps = dtps;
+      bucket.sumHps += hps;
+      if (hps > bucket.maxHps) bucket.maxHps = hps;
+      const kills = Math.max(0, Math.floor(Number(sample.kills) || 0));
+      if (entry.lastKills != null) {
+        // kills 是「本趟击杀」累计值；变小按新一趟处理。首帧只建立基线，不倒推历史击杀。
+        const added = kills >= entry.lastKills ? kills - entry.lastKills : kills;
+        if (added > 0) bucket.kills += added;
+      }
+      entry.lastKills = kills;
+      entry.lastSeenAt = at;
+    }
+    teamTelemetryTick();
+  }
+
+  function teamTelemetrySummaries(now = Date.now()) {
+    const cutoff = now - TEAM_HISTORY_WINDOW_MS;
+    const party = teamTracker.party;
+    const members = teamTracker.partyLoaded && party && Array.isArray(party.members) ? party.members : [];
+    const rows = [];
+    for (const member of members) {
+      if (!member || member.account == null) continue;
+      const account = String(member.account);
+      const entry = teamTelemetry.accounts.get(account);
+      let count = 0;
+      let sumDps = 0;
+      let maxDps = 0;
+      let sumDtps = 0;
+      let maxDtps = 0;
+      let sumHps = 0;
+      let maxHps = 0;
+      let kills = 0;
+      let usedBuckets = 0;
+      let oldestAt = 0;
+      if (entry) {
+        for (const bucket of entry.buckets) {
+          if (!bucket || !bucket.count || bucket.start < cutoff || bucket.start > now + TEAM_HISTORY_BUCKET_MS) continue;
+          count += bucket.count;
+          sumDps += bucket.sumDps;
+          if (bucket.maxDps > maxDps) maxDps = bucket.maxDps;
+          sumDtps += bucket.sumDtps;
+          if (bucket.maxDtps > maxDtps) maxDtps = bucket.maxDtps;
+          sumHps += bucket.sumHps;
+          if (bucket.maxHps > maxHps) maxHps = bucket.maxHps;
+          kills += bucket.kills;
+          usedBuckets += 1;
+          if (!oldestAt || bucket.start < oldestAt) oldestAt = bucket.start;
+        }
+      }
+      rows.push({
+        account,
+        name: entry && entry.name ? entry.name : (typeof member.name === 'string' && member.name ? member.name : account),
+        primary: entry ? entry.primary : (member.primary || ''),
+        samples: count,
+        avgDps: count ? sumDps / count : 0,
+        peakDps: maxDps,
+        avgDtps: count ? sumDtps / count : 0,
+        peakDtps: maxDtps,
+        avgHps: count ? sumHps / count : 0,
+        peakHps: maxHps,
+        kills,
+        killShare: 0,
+        usedBuckets,
+        oldestAt,
+        lastSeenAt: entry ? entry.lastSeenAt : 0,
+      });
+    }
+    const totalKills = rows.reduce((sum, row) => sum + row.kills, 0);
+    for (const row of rows) row.killShare = totalKills > 0 ? row.kills / totalKills : 0;
+    return rows;
+  }
+
+  function teamTelemetryDebug(now = Date.now()) {
+    const rows = teamTelemetrySummaries(now);
+    let allocatedBuckets = 0;
+    let retainedSamples = 0;
+    for (const entry of teamTelemetry.accounts.values()) {
+      allocatedBuckets += entry.buckets.reduce((sum, bucket) => sum + (bucket ? 1 : 0), 0);
+    }
+    for (const row of rows) retainedSamples += row.samples;
+    return {
+      windowMs: TEAM_HISTORY_WINDOW_MS,
+      bucketMs: TEAM_HISTORY_BUCKET_MS,
+      capacityPerAccount: TEAM_HISTORY_CAPACITY,
+      maxAccounts: TEAM_HISTORY_MAX_ACCOUNTS,
+      maxBucketSlots: TEAM_HISTORY_MAX_ACCOUNTS * TEAM_HISTORY_CAPACITY,
+      partyId: teamTelemetry.partyId,
+      frames: teamTelemetry.frames,
+      lastAt: teamTelemetry.lastAt,
+      accounts: teamTelemetry.accounts.size,
+      allocatedBuckets,
+      allocatedBucketSlots: teamTelemetry.accounts.size * TEAM_HISTORY_CAPACITY,
+      retainedSamples,
+      rows: rows.map((row) => ({
+        ...row,
+        avgDps: Math.round(row.avgDps * 100) / 100,
+        avgDtps: Math.round(row.avgDtps * 100) / 100,
+        avgHps: Math.round(row.avgHps * 100) / 100,
+        usedBuckets: row.usedBuckets,
+      })),
+    };
+  }
+
+  function teamTelemetryFormat(value, digits = 0) {
+    const number = Math.max(0, Number(value) || 0);
+    if (number >= 100000000) return `${(number / 100000000).toFixed(1)}亿`;
+    if (number >= 10000) return `${(number / 10000).toFixed(1)}万`;
+    if (number >= 1000) return `${(number / 1000).toFixed(1)}k`;
+    return number.toFixed(digits).replace(/\.0+$/, '');
+  }
+
+  function teamTelemetryTick() {
+    const hud = document.querySelector('.party-hud');
+    let section = hud ? hud.querySelector(':scope > .tianji-party-history') : null;
+    const rows = teamTelemetrySummaries();
+    if (!hud || !rows.some((row) => row.samples > 0)) {
+      if (section) section.remove();
+      return;
+    }
+    vaultEnsureStyle();
+    if (!section) {
+      section = document.createElement('section');
+      section.className = 'tianji-party-history';
+      section.setAttribute('aria-label', '近1小时战斗统计');
+    }
+    if (section.parentElement !== hud) {
+      const actions = hud.querySelector(':scope > .party-hud-actions');
+      hud.insertBefore(section, actions || null);
+    }
+    const title = `近1小时滚动统计：${TEAM_HISTORY_BUCKET_MS / 1000}秒桶，每个账号固定${TEAM_HISTORY_CAPACITY}个槽位，最多${TEAM_HISTORY_MAX_ACCOUNTS}人；` +
+      '离队、换队、刷新页面或重新握手时清空。秒伤/承伤/治疗为收到的遥测帧算术平均，峰值为单帧最大值；' +
+      '击杀为观测期间「本趟击杀」的正增量之和，击杀占比仅表示观测新增击杀的份额，不是收益分配。';
+    const rowsHtml = rows.map((row) => {
+      const name = gearEscapeHtml(row.name);
+      if (!row.samples) {
+        return `<div class="tianji-party-history-row is-empty" data-tianji-history-account="${gearEscapeHtml(row.account)}">` +
+          `<div class="tianji-party-history-main"><b>${name}</b><span>等待遥测帧</span></div></div>`;
+      }
+      const share = `${(row.killShare * 100).toFixed(1).replace(/\.0$/, '')}%`;
+      const rowTitle = `${row.name}：采样 ${row.samples} 次；平均秒伤 ${teamTelemetryFormat(row.avgDps)}；峰值秒伤 ${teamTelemetryFormat(row.peakDps)}；` +
+        `平均承伤 ${teamTelemetryFormat(row.avgDtps, 1)}；峰值承伤 ${teamTelemetryFormat(row.peakDtps)}；` +
+        `平均治疗 ${teamTelemetryFormat(row.avgHps, 1)}；峰值治疗 ${teamTelemetryFormat(row.peakHps)}；观测新增击杀 ${row.kills}（全队占比 ${share}）。`;
+      return `<div class="tianji-party-history-row" data-tianji-history-account="${gearEscapeHtml(row.account)}" title="${gearEscapeHtml(rowTitle)}">` +
+        `<div class="tianji-party-history-main"><b>${name}</b><span>击杀 ${row.kills.toLocaleString('en-US')} · ${share}</span></div>` +
+        `<div class="tianji-party-history-sub">` +
+        `<span>均伤 <em>${teamTelemetryFormat(row.avgDps)}</em></span>` +
+        `<span>峰 <em>${teamTelemetryFormat(row.peakDps)}</em></span>` +
+        `<span>均承 <em>${teamTelemetryFormat(row.avgDtps, 1)}</em></span>` +
+        `<span>均疗 <em>${teamTelemetryFormat(row.avgHps, 1)}</em></span>` +
+        `</div></div>`;
+    }).join('');
+    const html = `<div class="tianji-party-history-head" title="${gearEscapeHtml(title)}"><strong>天机阁 · 近1小时战斗</strong><small>${teamTelemetry.frames} 帧</small></div>` +
+      rowsHtml +
+      `<div class="tianji-party-history-foot" title="${gearEscapeHtml(title)}">${TEAM_HISTORY_BUCKET_MS / 1000}秒桶 · 固定${TEAM_HISTORY_CAPACITY}桶/人</div>`;
+    if (section.__tianjiHistoryHtml === html) return;
+    section.innerHTML = html;
+    section.__tianjiHistoryHtml = html;
   }
 
   // ── WebSocket capture ───────────────────────────────────────
@@ -2624,6 +2897,18 @@ const GEAR_SET_DEFS = {
       '.market-window .exchange-results.tianji-market-sorted > .exchange-columns,.market-window .exchange-results.tianji-market-sorted > .exchange-row.market-product{flex:0 0 auto}',
       '.activity-detail .tianji-activity-market{color:#f3d28e}',
       '.activity-value .tianji-activity-profit b.is-loss{color:#ff9b8c}',
+      '.party-hud > .tianji-party-history{margin:6px 8px 2px;padding:6px 0 3px;border-top:1px solid var(--line,#61452e);color:var(--muted,#a89880);font-size:10px;line-height:1.35}',
+      '.tianji-party-history .tianji-party-history-head{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-bottom:2px;color:var(--gold,#e6c06e);font-weight:600}',
+      '.tianji-party-history .tianji-party-history-head small{color:var(--muted,#a89880);font-size:9px;font-weight:400}',
+      '.tianji-party-history .tianji-party-history-row{padding:2px 0}',
+      '.tianji-party-history .tianji-party-history-row + .tianji-party-history-row{border-top:1px dashed rgba(214,176,107,.16)}',
+      '.tianji-party-history .tianji-party-history-main{display:flex;align-items:baseline;justify-content:space-between;gap:6px;color:var(--text,#f3ead8)}',
+      '.tianji-party-history .tianji-party-history-main b{min-width:0;overflow:hidden;color:var(--gold,#e6c06e);font-weight:600;text-overflow:ellipsis;white-space:nowrap}',
+      '.tianji-party-history .tianji-party-history-main span{flex:0 0 auto;color:var(--muted,#d2bd91);font-variant-numeric:tabular-nums}',
+      '.tianji-party-history .tianji-party-history-sub{display:flex;flex-wrap:wrap;gap:0 7px;margin-top:1px;color:var(--muted,#b8a789);font-variant-numeric:tabular-nums}',
+      '.tianji-party-history .tianji-party-history-sub em{color:#f3d28e;font-style:normal}',
+      '.tianji-party-history .tianji-party-history-row.is-empty{opacity:.6}',
+      '.tianji-party-history .tianji-party-history-foot{margin-top:2px;color:var(--muted,#8e826f);font-size:9px;text-align:right}',
       '.world-map-stage > .tianji-map-team-panel{position:absolute;left:10px;top:10px;z-index:8;min-width:156px;max-width:292px;padding:6px 8px;border:1px solid var(--line,#6b5736);border-radius:2px;background:rgba(22,17,12,.88);box-shadow:0 2px 8px rgba(0,0,0,.5);color:var(--text,#f3ead8);font-size:12px;line-height:1.4;pointer-events:none}',
       '.world-map-stage .tianji-map-team-title{display:flex;align-items:center;gap:5px;margin:0 0 3px;color:var(--gold,#e3bd73);font-weight:700;letter-spacing:.08em}',
       '.world-map-stage .tianji-map-team-title::before{content:"";width:3px;height:11px;background:var(--gold,#e3bd73);box-shadow:0 0 0 1px rgba(0,0,0,.4)}',
@@ -4223,6 +4508,7 @@ const GEAR_SET_DEFS = {
   setInterval(marketSortTick, 300);
   setInterval(activityMarketTick, 500);
   setInterval(teamMapTick, 250);
+  setInterval(teamTelemetryTick, 1000);
   vaultLoadPrices();
   setTimeout(() => void checkCelebrations(), 4000);
   document.addEventListener('visibilitychange', () => {
@@ -4268,6 +4554,9 @@ const GEAR_SET_DEFS = {
     },
     get mapTeam() {
       return teamMapDebug();
+    },
+    get teamHistory() {
+      return teamTelemetryDebug();
     },
     get activityMarket() {
       const current = state.save && state.save.activityCurrent;
