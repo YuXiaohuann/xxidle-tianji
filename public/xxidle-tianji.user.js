@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.26
-// @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、舆图队友坐标与队友离线提醒、同屏玩家仅显示组队同猎队友与天机阁站内同步
+// @version      0.8.27
+// @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、舆图队友坐标与队友离线提醒、天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
 // @match        https://cdn.xxidle.com/*
@@ -30,7 +30,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.26';
+  const SCRIPT_VERSION = '0.8.27';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const gmGet = typeof GM_getValue === 'function' ? GM_getValue : null;
@@ -151,121 +151,57 @@
     sect: null,
   };
 
-  // ── 同屏玩家：组队同猎队友筛选 ─────────────────────────────
-  // 游戏的「玩家显示」模式会发给服务器，服务器据此裁剪附近玩家；关系筛选项里
-  // 没有「组队同猎」。这里让客户端用「全部玩家」接收，再在本地拦截 batch 中的
-  // 其他玩家实体，只把队友交给游戏渲染。只要队友在附近就一定能收到；只影响
-  // 画面，不影响玩法。
-  const PLAYER_DISPLAY_KEY = 'xiuxian.playerDisplay';
-  const TEAM_FILTER_KEY = 'xiuxian.playerDisplayTeam';
-  const TEAM_PARTY_KEY = 'xiuxian.playerDisplayTeamParty';
-  const TEAM_STREAM_MODE = 'all';
-  const TEAM_OPTION_ATTR = 'data-tianji-team-option';
-  const TEAM_HINT_ATTR = 'data-tianji-team-hint';
-  const TEAM_STYLE_ID = 'tianji-player-display-style';
-  let activeGameBridge = null;
-  let teamInternalModeClick = false;
-  let teamPendingSync = false;
-
-  const teamDisplay = {
-    active: false,
+  // ── 队友与实体追踪 ─────────────────────────────────────────
+  // 只读记录 welcome / realm_party / batch 帧，供舆图队友坐标与离线提醒使用。
+  // 不改写游戏收到的任何帧，不注册玩家显示选项，也不修改游戏的玩家显示设置。
+  const teamTracker = {
     accountId: null,
-    selfId: null,
     selfName: '',
     party: null,
     partyLoaded: false,
-    cacheAccountId: null,
-    cacheNames: [],
     teammateNames: new Set(),
     entities: new Map(),
-    hidden: new Set(),
   };
 
-  function teamStorageGet(key) {
-    try { return localStorage.getItem(key); } catch (e) { return null; }
-  }
-  function teamStorageSet(key, value) {
-    try {
-      if (value == null) localStorage.removeItem(key);
-      else localStorage.setItem(key, value);
-    } catch (e) {}
-  }
-  // 必须在游戏脚本读取 localStorage 之前修正底层模式，否则刷新后会继续用
-  // 好友/同宗/最近 N 人模式，服务器不会下发不在范围内的队友。
-  function teamRestoreFilterOnLoad() {
-    teamDisplay.active = teamStorageGet(TEAM_FILTER_KEY) === '1';
-    try {
-      const raw = teamStorageGet(TEAM_PARTY_KEY);
-      const parsed = raw ? JSON.parse(raw) : null;
-      if (parsed && typeof parsed === 'object') {
-        teamDisplay.cacheAccountId = parsed.account == null ? null : Number(parsed.account);
-        teamDisplay.cacheNames = Array.isArray(parsed.names)
-          ? parsed.names.filter((name) => typeof name === 'string' && name)
-          : [];
-        teamDisplay.teammateNames = new Set(teamDisplay.cacheNames);
-      }
-    } catch (e) {}
-    if (!teamDisplay.active) return;
-    if (teamStorageGet(PLAYER_DISPLAY_KEY) !== TEAM_STREAM_MODE) {
-      teamStorageSet(PLAYER_DISPLAY_KEY, TEAM_STREAM_MODE);
-    }
-  }
-  teamRestoreFilterOnLoad();
-
-  function teamStorePartyCache() {
-    if (!teamDisplay.active) return;
-    const account = teamDisplay.accountId != null ? teamDisplay.accountId : teamDisplay.cacheAccountId;
-    if (account == null) return;
-    teamDisplay.cacheAccountId = account;
-    teamDisplay.cacheNames = Array.from(teamDisplay.teammateNames);
-    try {
-      localStorage.setItem(TEAM_PARTY_KEY, JSON.stringify({ account, names: teamDisplay.cacheNames, at: Date.now() }));
-    } catch (e) {}
-  }
+  // 清理旧版同猎筛选留下的本机标记；不再干预游戏自己的 xiuxian.playerDisplay。
+  try {
+    localStorage.removeItem('xiuxian.playerDisplayTeam');
+    localStorage.removeItem('xiuxian.playerDisplayTeamParty');
+  } catch (e) {}
 
   function teamRecomputeTeammates() {
-    if (!teamDisplay.partyLoaded) {
-      teamDisplay.teammateNames = new Set(teamDisplay.cacheNames);
+    const next = new Set();
+    if (!teamTracker.partyLoaded) {
+      teamTracker.teammateNames = next;
       return;
     }
-    const next = new Set();
-    const members = teamDisplay.party && Array.isArray(teamDisplay.party.members) ? teamDisplay.party.members : [];
+    const members = teamTracker.party && Array.isArray(teamTracker.party.members) ? teamTracker.party.members : [];
     for (const member of members) {
       if (!member || typeof member.name !== 'string' || !member.name) continue;
-      if (teamDisplay.accountId != null && member.account === teamDisplay.accountId) continue;
-      if (teamDisplay.accountId == null && teamDisplay.selfName && member.name === teamDisplay.selfName) continue;
+      if (teamTracker.accountId != null && member.account === teamTracker.accountId) continue;
+      if (teamTracker.accountId == null && teamTracker.selfName && member.name === teamTracker.selfName) continue;
       next.add(member.name);
     }
-    teamDisplay.teammateNames = next;
+    teamTracker.teammateNames = next;
   }
 
   function teamHandleParty(party) {
-    teamDisplay.party = party || null;
-    teamDisplay.partyLoaded = true;
+    teamTracker.party = party || null;
+    teamTracker.partyLoaded = true;
     teamRecomputeTeammates();
-    teamStorePartyCache();
-    teamPendingSync = true;
   }
 
   function teamHandleWelcome(data) {
-    teamDisplay.entities.clear();
-    teamDisplay.hidden.clear();
+    teamTracker.entities.clear();
     teamMapReset();
-    teamDisplay.party = null;
-    teamDisplay.partyLoaded = false;
-    teamDisplay.selfId = Number.isFinite(data.selfId) ? data.selfId : null;
-    teamDisplay.selfName = (data.self && typeof data.self.name === 'string' && data.self.name)
+    teamTracker.party = null;
+    teamTracker.partyLoaded = false;
+    teamTracker.selfName = (data.self && typeof data.self.name === 'string' && data.self.name)
       || (data.account && typeof data.account.name === 'string' && data.account.name)
       || '';
     const accountId = data.account && data.account.id;
-    teamDisplay.accountId = Number.isFinite(accountId) ? accountId : null;
-    if (teamDisplay.cacheAccountId != null && teamDisplay.accountId != null && teamDisplay.cacheAccountId !== teamDisplay.accountId) {
-      teamDisplay.cacheNames = [];
-      teamDisplay.cacheAccountId = null;
-    }
+    teamTracker.accountId = Number.isFinite(accountId) ? accountId : null;
     teamRecomputeTeammates();
-    if (teamDisplay.active) teamStorePartyCache();
-    teamPendingSync = false;
   }
 
   function teamNewerMotion(a, b) {
@@ -280,7 +216,7 @@
 
   function teamRecordEnter(entity) {
     if (!entity || !Number.isFinite(entity.id)) return;
-    const previous = teamDisplay.entities.get(entity.id);
+    const previous = teamTracker.entities.get(entity.id);
     const motion = teamNewerMotion(previous && previous.motion, entity.motion);
     const entry = {
       id: entity.id,
@@ -288,13 +224,13 @@
       enter: entity,
       motion: motion || (previous && previous.motion) || entity.motion || null,
     };
-    teamDisplay.entities.set(entity.id, entry);
+    teamTracker.entities.set(entity.id, entry);
     teamMapRememberEntity(entry, true);
   }
 
   function teamRecordMove(event) {
     if (!event || !Number.isFinite(event.id) || !event.m) return;
-    const entry = teamDisplay.entities.get(event.id);
+    const entry = teamTracker.entities.get(event.id);
     if (!entry) return;
     const motion = teamNewerMotion(entry.motion, event.m);
     if (motion) {
@@ -303,356 +239,45 @@
     }
   }
 
-  function teamShouldHideId(id) {
-    if (!teamDisplay.active) return false;
-    if (teamDisplay.selfId == null || !Number.isFinite(id)) return false;
-    if (id === teamDisplay.selfId) return false;
-    const entry = teamDisplay.entities.get(id);
-    if (!entry) return false;
-    return !teamDisplay.teammateNames.has(entry.name);
-  }
-
-  function teamBuildEnterPayload(entry) {
-    const entity = entry && entry.enter && typeof entry.enter === 'object' ? entry.enter : {};
-    const payload = { ...entity };
-    if (!payload.name && entry.name) payload.name = entry.name;
-    if (entry.motion) payload.motion = entry.motion;
-    return payload;
-  }
-
-  function teamEventEntityIds(event) {
-    const kind = event && event.k;
-    if (!kind) return [];
-    // 只按录制到的字段取玩家实体 id；怪物、掉落等事件不能误判成玩家。
-    if (kind === 'stance' || kind === 'fell' || kind === 'dodge' || kind === 'call') {
-      return Number.isFinite(event.e) ? [event.e] : [];
-    }
-    if (kind === 'afflict') {
-      const id = event.to && event.to.e;
-      return Number.isFinite(id) ? [id] : [];
-    }
-    if (kind === 'swing' || kind === 'cast' || kind === 'skill' || kind === 'hit') {
-      const ids = [];
-      const add = (value) => {
-        if (Number.isFinite(value) && !ids.includes(value)) ids.push(value);
-      };
-      if (event.from && typeof event.from === 'object') add(event.from.e);
-      if (event.to && typeof event.to === 'object') add(event.to.e);
-      if (event.target && typeof event.target === 'object') add(event.target.e);
-      return ids;
-    }
-    if (kind === 'chat' || kind === 'hold_up' || kind === 'tribulation' || kind === 'activity') {
-      return Number.isFinite(event.id) ? [event.id] : [];
-    }
-    return [];
-  }
-
-  function teamProcessBatch(data) {
-    if (!data || !Array.isArray(data.ev)) return data;
-    let changed = false;
-    const kept = [];
-    const extra = [];
-    for (const event of data.ev) {
-      if (!event || typeof event !== 'object') {
-        kept.push(event);
-        continue;
-      }
-      const kind = event.k;
-      if (kind === 'enter') {
-        const entity = event.e;
-        const id = entity && entity.id;
-        const existed = teamDisplay.entities.has(id);
-        teamRecordEnter(entity);
-        if (teamShouldHideId(id)) {
-          if (existed && !teamDisplay.hidden.has(id)) extra.push({ k: 'leave', id });
-          teamDisplay.hidden.add(id);
-          changed = true;
-          continue;
-        }
-        const wasHidden = teamDisplay.hidden.delete(id);
-        if (wasHidden) {
-          kept.push({ ...event, e: teamBuildEnterPayload(teamDisplay.entities.get(id)) });
-          changed = true;
-        } else {
-          kept.push(event);
-        }
-        continue;
-      }
-      if (kind === 'move') {
-        teamRecordMove(event);
-        if (teamShouldHideId(event.id)) {
-          if (!teamDisplay.hidden.has(event.id)) {
-            teamDisplay.hidden.add(event.id);
-            extra.push({ k: 'leave', id: event.id });
-          }
-          changed = true;
-          continue;
-        }
-        kept.push(event);
-        continue;
-      }
-      if (kind === 'leave') {
-        const id = event.id;
-        const shouldHide = teamShouldHideId(id);
-        const wasHidden = teamDisplay.hidden.has(id);
-        const leaving = teamDisplay.entities.get(id);
-        if (leaving) teamMapRememberEntity(leaving, false);
-        teamDisplay.entities.delete(id);
-        teamDisplay.hidden.delete(id);
-        if (shouldHide && wasHidden) {
-          changed = true;
-          continue;
-        }
-        if (!shouldHide && wasHidden) {
-          changed = true;
-          continue;
-        }
-        kept.push(event);
-        continue;
-      }
-      const hiddenIds = teamEventEntityIds(event).filter((id) => teamShouldHideId(id));
-      if (hiddenIds.length) {
-        for (const id of hiddenIds) {
-          if (!teamDisplay.hidden.has(id)) {
-            teamDisplay.hidden.add(id);
-            extra.push({ k: 'leave', id });
-          }
-        }
-        changed = true;
-        continue;
-      }
-      kept.push(event);
-    }
-    if (extra.length) {
-      kept.push(...extra);
-      changed = true;
-    }
-    return changed ? { ...data, ev: kept } : data;
-  }
-
-  function teamSyncVisibility() {
-    const events = [];
-    const nextHidden = new Set();
-    for (const [id, entry] of teamDisplay.entities) {
-      const shouldHide = teamShouldHideId(id);
-      const wasHidden = teamDisplay.hidden.has(id);
-      if (shouldHide) {
-        nextHidden.add(id);
-        if (!wasHidden) events.push({ k: 'leave', id });
-      } else if (wasHidden) {
-        events.push({ k: 'enter', e: teamBuildEnterPayload(entry) });
-      }
-    }
-    teamDisplay.hidden = nextHidden;
-    if (events.length && activeGameBridge) {
-      activeGameBridge.deliver({ t: 'batch', ev: events });
-    }
-  }
-
-  function teamFlushPendingSync() {
-    if (!teamPendingSync || !activeGameBridge) return;
-    teamPendingSync = false;
-    teamSyncVisibility();
-  }
-
-  function teamTransformFrame(data, raw) {
-    if (!data || typeof data !== 'object') return raw;
+  // 队友位置与离线提醒只旁路读取帧，原帧照常交给游戏处理。
+  function teamTrackFrame(data) {
+    if (!data || typeof data !== 'object') return;
     if (data.t === 'welcome') {
       teamHandleWelcome(data);
-      return raw;
-    }
-    if (data.t === 'batch') {
-      const filtered = teamProcessBatch(data);
-      return filtered === data ? raw : filtered;
+      return;
     }
     if ((data.t === 'realm_party' || data.t === 'realm_party_result') && data.party !== undefined) {
       teamHandleParty(data.party);
-      return raw;
-    }
-    return raw;
-  }
-
-  function teamInjectStyle() {
-    if (!document.head || document.getElementById(TEAM_STYLE_ID)) return;
-    const style = document.createElement('style');
-    style.id = TEAM_STYLE_ID;
-    style.textContent = `
-      .player-display-popover[data-tianji-team="1"] .player-display-option:not([${TEAM_OPTION_ATTR}]).is-active {
-        border-color: var(--line-dim, #8d735061);
-        background: var(--panel-sunken, #00000047);
-        color: var(--text, #f3ead8);
-      }
-      .player-display-popover[data-tianji-team="1"] .player-display-option:not([${TEAM_OPTION_ATTR}]).is-active:hover {
-        border-color: var(--gold, #d8b46c);
-      }
-      .player-display-popover .player-display-option[${TEAM_OPTION_ATTR}].is-active {
-        border-color: var(--gold, #d8b46c);
-        background: color-mix(in srgb, var(--gold, #d8b46c) 16%, var(--panel-sunken, #00000047));
-        color: var(--gold, #d8b46c);
-      }
-      .player-display-popover[data-tianji-team="1"] .player-display-current { display: none; }
-      .player-display-popover[data-tianji-team="1"] .player-display-title-row::after {
-        content: "同猎队友";
-        color: var(--gold, #d8b46c);
-        font-size: 11px;
-      }
-      .player-display-popover[data-tianji-team="1"] > .player-display-hint:not([${TEAM_HINT_ATTR}]) { display: none; }
-      .player-display-popover:not([data-tianji-team="1"]) > .player-display-hint[${TEAM_HINT_ATTR}] { display: none; }
-      .player-display-trigger[data-tianji-team="1"] .player-display-badge { display: none; }
-      .player-display-trigger[data-tianji-team="1"]::after {
-        content: "同猎";
-        color: var(--gold, #d8b46c);
-        font-size: 11px;
-        line-height: 1.2;
-        padding: 0 3px;
-        border: 1px solid color-mix(in srgb, var(--gold, #d8b46c) 40%, transparent);
-        border-radius: 2px;
-        white-space: nowrap;
-      }
-    `;
-    document.head.appendChild(style);
-  }
-
-  function teamEnsureUI() {
-    teamInjectStyle();
-    const active = teamDisplay.active;
-    document.querySelectorAll('.player-display-trigger').forEach((trigger) => {
-      if (active) trigger.setAttribute('data-tianji-team', '1');
-      else trigger.removeAttribute('data-tianji-team');
-    });
-    document.querySelectorAll('.player-display-popover').forEach((popover) => {
-      if (active) popover.setAttribute('data-tianji-team', '1');
-      else popover.removeAttribute('data-tianji-team');
-      const groups = popover.querySelectorAll('.player-display-group');
-      let relationGroup = null;
-      for (const group of groups) {
-        const label = group.querySelector('.player-display-group-label');
-        if (label && /关系/.test(label.textContent || '')) {
-          relationGroup = group;
-          break;
-        }
-      }
-      if (!relationGroup && groups.length > 1) relationGroup = groups[groups.length - 1];
-      const grid = relationGroup && relationGroup.querySelector('.player-display-grid');
-      if (!grid) return;
-      let button = grid.querySelector(`[${TEAM_OPTION_ATTR}]`);
-      if (!button) {
-        button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'player-display-option';
-        button.setAttribute(TEAM_OPTION_ATTR, '');
-        const title = document.createElement('span');
-        title.className = 'player-display-option-title';
-        title.textContent = '仅同猎队友';
-        button.appendChild(title);
-        button.addEventListener('click', (event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          teamActivateFromUI();
-        });
-        grid.appendChild(button);
-      } else if (grid.lastElementChild !== button) {
-        grid.appendChild(button);
-      }
-      button.classList.toggle('is-active', active);
-      button.setAttribute('aria-pressed', active ? 'true' : 'false');
-      let hint = popover.querySelector(`[${TEAM_HINT_ATTR}]`);
-      if (!hint) {
-        hint = document.createElement('p');
-        hint.className = 'player-display-hint small';
-        hint.setAttribute(TEAM_HINT_ATTR, '');
-        hint.textContent = '只显示当前组队同猎的队友（未组队时只显示自己）；只影响画面，不影响玩法。';
-      }
-      const nativeHint = popover.querySelector(`.player-display-hint:not([${TEAM_HINT_ATTR}])`);
-      if (nativeHint) {
-        if (hint.previousElementSibling !== nativeHint) nativeHint.after(hint);
-      } else if (hint.parentNode !== popover) {
-        popover.appendChild(hint);
-      }
-    });
-  }
-
-  function teamClickNativeOption(mode) {
-    const popover = document.querySelector('.player-display-popover');
-    if (!popover) return false;
-    const groups = popover.querySelectorAll('.player-display-group');
-    const distanceGrid = groups.length ? groups[0].querySelector('.player-display-grid') : null;
-    if (!distanceGrid) return false;
-    const buttons = Array.from(distanceGrid.querySelectorAll('.player-display-option'))
-      .filter((button) => !button.hasAttribute(TEAM_OPTION_ATTR));
-    const matchers = {
-      near_30: /(?:^|\D)30(?:\D|$)/,
-      near_50: /(?:^|\D)50(?:\D|$)/,
-      near_100: /(?:^|\D)100(?:\D|$)/,
-      all: /全部|all/i,
-    };
-    let button = buttons.find((item) => matchers[mode] && matchers[mode].test(item.textContent || ''));
-    if (!button) {
-      const indexes = { near_30: 0, near_50: 1, near_100: 2, all: 3 };
-      button = buttons[indexes[mode]];
-    }
-    if (!button) return false;
-    teamInternalModeClick = true;
-    try {
-      button.click();
-    } finally {
-      teamInternalModeClick = false;
-    }
-    return true;
-  }
-
-  function teamClosePopover() {
-    // 等 React 把这次点击的状态提交完，再判断面板是否还开着。
-    window.setTimeout(() => {
-      const openTrigger = document.querySelector('.player-display-trigger[aria-expanded="true"]');
-      if (openTrigger) openTrigger.click();
-    }, 0);
-  }
-
-  function teamActivateFromUI() {
-    if (teamDisplay.active) {
-      teamClosePopover();
       return;
     }
-    const mode = teamStorageGet(PLAYER_DISPLAY_KEY);
-    if (mode !== TEAM_STREAM_MODE) {
-      teamClickNativeOption(TEAM_STREAM_MODE);
-      const after = teamStorageGet(PLAYER_DISPLAY_KEY);
-      if (after !== TEAM_STREAM_MODE) return;
+    if (data.t !== 'batch' || !Array.isArray(data.ev)) return;
+    for (const event of data.ev) {
+      if (!event || typeof event !== 'object') continue;
+      if (event.k === 'enter') {
+        teamRecordEnter(event.e);
+      } else if (event.k === 'move') {
+        teamRecordMove(event);
+      } else if (event.k === 'leave') {
+        const leaving = teamTracker.entities.get(event.id);
+        if (leaving) teamMapRememberEntity(leaving, false);
+        teamTracker.entities.delete(event.id);
+      }
     }
-    teamDisplay.active = true;
-    teamStorageSet(TEAM_FILTER_KEY, '1');
-    teamStorePartyCache();
-    teamSyncVisibility();
-    teamEnsureUI();
-    // 与游戏自己的玩家显示选项一致：选完就收起面板。
-    teamClosePopover();
-  }
-
-  function teamDeactivate() {
-    if (!teamDisplay.active) return;
-    teamDisplay.active = false;
-    teamStorageSet(TEAM_FILTER_KEY, null);
-    teamSyncVisibility();
-    teamEnsureUI();
   }
 
   // ── WebSocket capture ───────────────────────────────────────
   const NativeWebSocket = page.WebSocket;
-  function onFrame(raw, parsed) {
+  function onFrame(raw) {
     let data;
-    if (parsed !== undefined) {
-      data = parsed;
-    } else {
-      try {
-        data = typeof raw === 'string' ? JSON.parse(raw) : null;
-      } catch (e) {
-        return;
-      }
+    try {
+      data = typeof raw === 'string' ? JSON.parse(raw) : null;
+    } catch (e) {
+      return;
     }
     if (!data || typeof data !== 'object') return;
     state.lastMessageAt = Date.now();
     state.types[data.t] = (state.types[data.t] || 0) + 1;
+    teamTrackFrame(data);
 
     if (data.t === 'welcome') {
       state.welcome = data;
@@ -916,49 +541,11 @@
           const ws = new target(...args);
           state.sockets += 1;
           state.socket = ws;
-          let gameHandler = null;
-          let onmessagePatched = false;
-          try {
-            // 游戏用 ws.onmessage 接收帧。接管这个赋值，把本地筛选后的帧再交给它，
-            // 这样不用向服务器发任何额外数据，也不影响其他监听器。
-            Object.defineProperty(ws, 'onmessage', {
-              configurable: true,
-              enumerable: true,
-              get() { return gameHandler; },
-              set(handler) { gameHandler = typeof handler === 'function' ? handler : null; },
-            });
-            onmessagePatched = true;
-          } catch (error) {
-            onmessagePatched = false;
-          }
-          const bridge = {
-            deliver(message) {
-              if (!gameHandler) return false;
-              const raw = typeof message === 'string' ? message : JSON.stringify(message);
-              try {
-                gameHandler.call(ws, { data: raw, type: 'message', target: ws, currentTarget: ws });
-                return true;
-              } catch (error) {
-                console.error('[天机阁] 同屏玩家消息处理失败', error);
-                return false;
-              }
-            },
-          };
           ws.addEventListener('close', () => {
             if (state.socket === ws) state.socket = null;
           });
           ws.addEventListener('message', (event) => {
-            if (typeof event.data !== 'string') return;
-            let parsed = null;
-            try {
-              parsed = JSON.parse(event.data);
-            } catch (error) {}
-            onFrame(event.data, parsed);
-            if (parsed && parsed.t === 'welcome') activeGameBridge = bridge;
-            const out = teamTransformFrame(parsed, event.data);
-            if (!onmessagePatched) return;
-            const delivered = bridge.deliver(out);
-            if (delivered) teamFlushPendingSync();
+            if (typeof event.data === 'string') onFrame(event.data);
           });
           schedulePanelUpdate();
           return ws;
@@ -4200,10 +3787,10 @@ const GEAR_SET_DEFS = {
   }
 
   function teamMapMembers() {
-    const party = teamDisplay.party;
-    if (!teamDisplay.partyLoaded || !party || !Array.isArray(party.members)) return [];
+    const party = teamTracker.party;
+    if (!teamTracker.partyLoaded || !party || !Array.isArray(party.members)) return [];
     return party.members
-      .filter((member) => member && typeof member.name === 'string' && teamDisplay.teammateNames.has(member.name))
+      .filter((member) => member && typeof member.name === 'string' && teamTracker.teammateNames.has(member.name))
       .map((member) => ({ name: member.name, online: member.online !== false, primary: member.primary || '' }));
   }
 
@@ -4211,8 +3798,8 @@ const GEAR_SET_DEFS = {
     const members = teamMapMembers();
     if (!members.length) return [];
     const live = new Map();
-    for (const entry of teamDisplay.entities.values()) {
-      if (!entry || !entry.motion || !entry.name || !teamDisplay.teammateNames.has(entry.name)) continue;
+    for (const entry of teamTracker.entities.values()) {
+      if (!entry || !entry.motion || !entry.name || !teamTracker.teammateNames.has(entry.name)) continue;
       const previous = live.get(entry.name);
       if (!previous || teamNewerMotion(previous.motion, entry.motion) === entry.motion) live.set(entry.name, entry);
     }
@@ -4324,7 +3911,7 @@ const GEAR_SET_DEFS = {
     if (!stage || !surface) return;
     const worldOverview = !surface.classList.contains('local-map-surface');
     for (const name of teamMapView.positions.keys()) {
-      if (!teamDisplay.teammateNames.has(name)) teamMapView.positions.delete(name);
+      if (!teamTracker.teammateNames.has(name)) teamMapView.positions.delete(name);
     }
     const now = teamMapNow();
     const states = worldOverview ? teamMapMemberStates(now) : [];
@@ -4439,24 +4026,6 @@ const GEAR_SET_DEFS = {
     }
   }, true);
 
-  // 同屏玩家筛选：游戏自己的关系按钮或设置里的玩家显示下拉框一旦切换，就退出同猎筛选。
-  document.addEventListener('click', (event) => {
-    if (teamInternalModeClick) return;
-    const target = event.target instanceof Element ? event.target : null;
-    if (!target) return;
-    const option = target.closest('.player-display-popover .player-display-option');
-    if (option && !option.hasAttribute(TEAM_OPTION_ATTR)) teamDeactivate();
-    if (target.closest('.player-display-trigger')) window.setTimeout(teamEnsureUI, 0);
-  }, true);
-  document.addEventListener('change', (event) => {
-    const target = event.target;
-    if (!(target instanceof HTMLSelectElement)) return;
-    const values = Array.from(target.options).map((option) => option.value);
-    if (!values.includes('near_30') || !values.includes('all') || !values.includes('friends')) return;
-    teamDeactivate();
-  }, true);
-  setInterval(teamEnsureUI, 500);
-
   // 动作栏剩余时间：250ms 刷新一次；标签页切回来时立即补算。
   setInterval(scanGameBonuses, 2500);
   setInterval(etaRender, 250);
@@ -4503,21 +4072,14 @@ const GEAR_SET_DEFS = {
     },
     get playerTeam() {
       return {
-        active: teamDisplay.active,
-        teammates: Array.from(teamDisplay.teammateNames),
-        party: teamDisplay.party,
-        partyLoaded: teamDisplay.partyLoaded,
-        hidden: Array.from(teamDisplay.hidden),
-        entities: teamDisplay.entities.size,
-        known: Array.from(teamDisplay.entities.values()).map((entry) => ({
+        teammates: Array.from(teamTracker.teammateNames),
+        party: teamTracker.party,
+        partyLoaded: teamTracker.partyLoaded,
+        entities: teamTracker.entities.size,
+        known: Array.from(teamTracker.entities.values()).map((entry) => ({
           id: entry.id,
           name: entry.name,
-          hidden: teamDisplay.hidden.has(entry.id),
         })),
-        activate: teamActivateFromUI,
-        deactivate: teamDeactivate,
-        refresh: teamEnsureUI,
-        sync: teamSyncVisibility,
       };
     },
     get mapTeam() {
