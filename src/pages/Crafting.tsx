@@ -5,6 +5,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -20,7 +21,7 @@ import { resolveSectBlessing, sectArtsHallXpPercent } from '../lib/sect';
 import { usesMerchantFallback, isTradeUnreliable } from '../lib/prices';
 import { useSort } from '../lib/useSort';
 
-type CraftSort = 'name' | 'skill' | 'level' | 'profit' | 'profitHour' | 'xp' | 'margin';
+type CraftSort = 'name' | 'skill' | 'level' | 'cost' | 'profit' | 'profitHour' | 'xp' | 'margin';
 
 export function Crafting() {
   const profile = useStore((s) => s.profiles.find((p) => p.id === s.activeProfileId) ?? s.profiles[0]);
@@ -62,6 +63,7 @@ export function Crafting() {
         if (isTradeUnreliable(prices[input.itemId])) tradeWarning = true;
       });
       econ.outputs.forEach((output) => {
+        if (econ.costOnly) return;
         if (usesMerchantFallback(prices[output.itemId], settings.priceRules.output, settings.priceRules.missing)) priceWarning = true;
         if (isTradeUnreliable(prices[output.itemId])) tradeWarning = true;
       });
@@ -81,13 +83,18 @@ export function Crafting() {
       if (profitableOnly && entry.econ.profit <= 0) return false;
       if (!qualities.includes(entry.quality)) return false;
       if (skill !== 'all' && entry.recipe.skill !== skill) return false;
-      if (search && !`${entry.recipe.name} ${entry.recipe.id}`.toLowerCase().includes(search.toLowerCase())) return false;
+      const haystack = `${entry.recipe.name} ${QUALITY_LABEL[entry.quality]} ${QUALITY_LABEL[entry.quality]}${entry.recipe.name} ${entry.recipe.id}`;
+      if (search && !haystack.toLowerCase().includes(search.toLowerCase())) return false;
       return true;
     })
     .sort((a, b) => {
       if (sortKey === 'name') return a.recipe.name.localeCompare(b.recipe.name, 'zh-CN') * direction;
       if (sortKey === 'skill') return (SKILL_BY_ID[a.recipe.skill]?.name ?? '').localeCompare(SKILL_BY_ID[b.recipe.skill]?.name ?? '', 'zh-CN') * direction;
       if (sortKey === 'level') return (a.recipe.level - b.recipe.level) * direction;
+      if (sortKey === 'cost') return (a.econ.cost - b.econ.cost) * direction;
+      if (sortKey === 'profit' || sortKey === 'profitHour' || sortKey === 'margin') {
+        if (a.econ.costOnly !== b.econ.costOnly) return a.econ.costOnly ? 1 : -1;
+      }
       if (sortKey === 'profit') return (a.econ.profit - b.econ.profit) * direction;
       if (sortKey === 'xp') return (a.econ.xpPerHour - b.econ.xpPerHour) * direction;
       if (sortKey === 'margin') return (a.econ.margin - b.econ.margin) * direction;
@@ -106,9 +113,10 @@ export function Crafting() {
     return { ...selected, econ };
   }, [selected, prices, settings, itemMap, quantity, sectBlessing, artsHallXp]);
 
-  const chartData = filtered.slice(0, 9).map((entry) => ({
+  const chartData = filtered.filter((entry) => !entry.econ.costOnly).slice(0, 9).map((entry) => ({
     name: entry.recipe.name.replace('炼制', '').replace('锻造', '').replace('制作', '').replace('烹制', ''),
     profit: Math.round(entry.econ.profitPerHour),
+    quality: entry.quality,
   }));
 
   const runnableEntries = entries.filter((entry) => !entry.locked);
@@ -134,7 +142,7 @@ export function Crafting() {
       <PageHeader
         eyebrow="CRAFTING"
         title="制作利润"
-        desc="丹、膳、器、符共用一套成本与工时模型；材料按当前价格簿计价，扣除税费后计算净利润。"
+        desc="丹、膳、器、符共用一套成本与工时模型；材料按当前价格簿计价，扣除税费后计算净利润。装备类成品（不含工具）不估价，仅计算材料成本。"
       />
 
       <div className="grid-4">
@@ -150,7 +158,7 @@ export function Crafting() {
         <Stat
           label="最佳利润 / 小时"
           value={fmt(best?.econ.profitPerHour ?? 0, 0)}
-          sub={best?.recipe.name ?? '暂无'}
+          sub={best ? <span style={{ color: QUALITY_COLOR[best.quality] }}>{best.recipe.name}</span> : '暂无'}
           tone="gold"
           onClick={() => focusRecipe(best)}
           title="选中可制作配方中利润最高的"
@@ -158,7 +166,7 @@ export function Crafting() {
         <Stat
           label="最高经验 / 小时"
           value={fmt(highestXpEntry?.econ.xpPerHour ?? 0, 0)}
-          sub={highestXpEntry?.recipe.name ?? '暂无'}
+          sub={highestXpEntry ? <span style={{ color: QUALITY_COLOR[highestXpEntry.quality] }}>{highestXpEntry.recipe.name}</span> : '暂无'}
           onClick={() => focusRecipe(highestXpEntry)}
           title="选中可制作配方中经验最高的"
         />
@@ -237,13 +245,25 @@ export function Crafting() {
               ) : null}
             </div>
             <div className="table-wrap hidden max-h-[calc(100vh-300px)] overflow-y-auto sm:block">
-              <table className="data-table min-w-[560px]">
+              <table className="data-table table-fixed min-w-[740px]">
+                <colgroup>
+                  <col />
+                  <col style={{ width: 60 }} />
+                  <col style={{ width: 60 }} />
+                  <col style={{ width: 28 }} />
+                  <col style={{ width: 96 }} />
+                  <col style={{ width: 80 }} />
+                  <col style={{ width: 88 }} />
+                  <col style={{ width: 84 }} />
+                  <col style={{ width: 84 }} />
+                </colgroup>
                 <thead>
                   <tr>
                     <SortHeader label="配方" sortKey="name" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
                     <SortHeader label="技能" sortKey="skill" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
                     <SortHeader label="等级" sortKey="level" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
                     <th className="w-7 px-1 text-[9px] text-muted" style={{ textAlign: 'center' }} title="输入/产出价格提示（黄色缺价 / 红色成交不足）">⚠</th>
+                    <SortHeader label="材料成本 / 次" sortKey="cost" activeKey={sortKey} dir={sortDir} onSort={toggleSort} align="right" />
                     <SortHeader label="利润 / 次" sortKey="profit" activeKey={sortKey} dir={sortDir} onSort={toggleSort} align="right" />
                     <SortHeader label="利润 / 小时" sortKey="profitHour" activeKey={sortKey} dir={sortDir} onSort={toggleSort} align="right" />
                     <SortHeader label="经验 / 小时" sortKey="xp" activeKey={sortKey} dir={sortDir} onSort={toggleSort} align="right" />
@@ -256,25 +276,27 @@ export function Crafting() {
                       <td>
                         <div className="flex items-center gap-2">
                           <span className={entry.locked ? 'text-muted' : 'text-jade'}><FlaskConical size={12} /></span>
-                          <span className="text-ink">{entry.recipe.name}</span>
+                          <span className="min-w-0" style={{ color: QUALITY_COLOR[entry.quality] }}>{entry.recipe.name}</span>
+                          {entry.econ.costOnly && <span className="shrink-0 rounded border border-line/70 px-1 text-[9px] text-muted" title="装备类成品（不含工具）不估价，仅计算材料成本">仅材料</span>}
                           {entry.locked && <Tag tone="danger">未达</Tag>}
                         </div>
                       </td>
-                      <td className="text-muted">{SKILL_BY_ID[entry.recipe.skill]?.name}</td>
-                      <td className="num text-muted">{entry.level}/{entry.recipe.level}</td>
+                      <td className="whitespace-nowrap text-muted">{SKILL_BY_ID[entry.recipe.skill]?.name}</td>
+                      <td className="num whitespace-nowrap text-muted">{entry.level}/{entry.recipe.level}</td>
                       <td className="px-0 text-center align-middle">
                         <div className="mx-auto flex w-full items-center justify-center gap-0.5">
                           {entry.priceWarning ? <span className="inline-flex shrink-0" title="材料或产出缺少坊市价格，按商人收购价计算"><AlertTriangle size={12} className="text-gold" aria-label="材料或产出缺少坊市价格，按商人收购价计算" /></span> : null}
                           {entry.tradeWarning ? <span className="inline-flex shrink-0" title="材料或产出 7 日成交缺失或太少"><AlertTriangle size={12} className="text-danger" aria-label="材料或产出 7 日成交缺失或太少" /></span> : null}
                         </div>
                       </td>
-                      <td className={`num text-right ${entry.econ.profit >= 0 ? 'text-jade' : 'text-danger'}`}>{fmt(entry.econ.profit, 0)}</td>
-                      <td className="num text-right text-jade">{fmt(entry.econ.profitPerHour, 0)}</td>
-                      <td className="num text-right text-muted">{fmt(entry.econ.xpPerHour, 0)}</td>
-                      <td className="num text-right text-muted">{pct(entry.econ.margin, 1)}</td>
+                      <td className="num whitespace-nowrap text-right text-muted">{fmt(entry.econ.cost, 0)}</td>
+                      <td className={`num whitespace-nowrap text-right ${entry.econ.costOnly ? 'text-muted' : entry.econ.profit >= 0 ? 'text-jade' : 'text-danger'}`}>{entry.econ.costOnly ? '—' : fmt(entry.econ.profit, 0)}</td>
+                      <td className={`num whitespace-nowrap text-right ${entry.econ.costOnly ? 'text-muted' : 'text-jade'}`}>{entry.econ.costOnly ? '—' : fmt(entry.econ.profitPerHour, 0)}</td>
+                      <td className="num whitespace-nowrap text-right text-muted">{fmt(entry.econ.xpPerHour, 0)}</td>
+                      <td className="num whitespace-nowrap text-right text-muted">{entry.econ.costOnly ? '—' : pct(entry.econ.margin, 1)}</td>
                     </tr>
                   ))}
-                  {!filtered.length && <tr><td colSpan={8} className="table-empty">没有匹配的配方</td></tr>}
+                  {!filtered.length && <tr><td colSpan={9} className="table-empty">没有匹配的配方</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -285,7 +307,7 @@ export function Crafting() {
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 text-[12px] text-ink">
                       <FlaskConical size={12} className={entry.locked ? 'text-muted' : 'text-jade'} />
-                      <span className="truncate">{entry.recipe.name}</span>
+                      <span className="truncate" style={{ color: QUALITY_COLOR[entry.quality] }}>{entry.recipe.name}</span>
                       {entry.locked && <Tag tone="danger">未达</Tag>}
                     </div>
                     <div className="mt-0.5 text-[9.5px] text-muted">
@@ -293,12 +315,16 @@ export function Crafting() {
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className={`num flex items-center justify-end gap-1 text-[13px] ${entry.econ.profit >= 0 ? 'text-jade' : 'text-danger'}`}>
+                    <div className={`num flex items-center justify-end gap-1 text-[13px] ${entry.econ.costOnly ? 'text-muted' : entry.econ.profit >= 0 ? 'text-jade' : 'text-danger'}`}>
                       {entry.priceWarning ? <AlertTriangle size={12} className="shrink-0 text-gold" aria-label="材料或产出缺价" /> : null}
                       {entry.tradeWarning ? <AlertTriangle size={12} className="shrink-0 text-danger" aria-label="材料或产出成交不足" /> : null}
-                      {fmt(entry.econ.profitPerHour, 0)}
+                      {entry.econ.costOnly ? `材料成本 / 次 ${fmt(entry.econ.cost, 0)}` : fmt(entry.econ.profitPerHour, 0)}
                     </div>
-                    <div className="text-[8.5px] text-muted">利润 / 小时 · {fmt(entry.econ.xpPerHour, 0)} 经验/h · {pct(entry.econ.margin, 0)}</div>
+                    <div className="text-[8.5px] text-muted">
+                      {entry.econ.costOnly
+                        ? `装备不估价 · ${fmt(entry.econ.xpPerHour, 0)} 经验/h`
+                        : `利润 / 小时 · ${fmt(entry.econ.xpPerHour, 0)} 经验/h · ${pct(entry.econ.margin, 0)}`}
+                    </div>
                   </div>
                 </div>
               ))}
@@ -306,21 +332,33 @@ export function Crafting() {
             </div>
           </Card>
 
-          <Card title="利润对比" subtitle="前 9 个配方的每小时利润">
-            <div className="h-[230px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="name" tickLine={false} axisLine={false} interval={0} tick={{ fontSize: 9 }} />
-                  <YAxis tickLine={false} axisLine={false} width={46} tickFormatter={(v) => fmt(Number(v))} />
-                  <Tooltip
-                    contentStyle={{ background: 'rgb(var(--c-panel))', border: '1px solid rgb(var(--c-line))', borderRadius: 8, fontSize: 11 }}
-                    formatter={(value: number) => [fmt(value), '利润 / 小时']}
-                  />
-                  <Bar dataKey="profit" fill="rgb(var(--c-jade))" radius={[4, 4, 0, 0]} maxBarSize={34} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+          <Card title="利润对比" subtitle="前 9 个计入利润的配方 / 每小时利润">
+            {chartData.length ? (
+              <div className="h-[230px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartData} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="name" tickLine={false} axisLine={false} interval={0} tick={{ fontSize: 9 }} />
+                    <YAxis tickLine={false} axisLine={false} width={46} tickFormatter={(v) => fmt(Number(v))} />
+                    <Tooltip
+                      contentStyle={{ background: 'rgb(var(--c-panel))', border: '1px solid rgb(var(--c-line))', borderRadius: 8, fontSize: 11 }}
+                      formatter={(value: number) => [fmt(value), '利润 / 小时']}
+                    />
+                    <Bar dataKey="profit" fill="rgb(var(--c-jade))" radius={[4, 4, 0, 0]} maxBarSize={34}>
+                      {chartData.map((entry, index) => (
+                        <Cell key={`${entry.quality}-${entry.name}-${index}`} fill={QUALITY_COLOR[entry.quality]} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="flex h-[230px] items-center justify-center text-[11px] text-muted">
+                {filtered.length
+                  ? '当前筛选结果中只有装备类配方，成品不估价，不参与利润对比。'
+                  : '当前筛选结果没有可对比的利润数据。'}
+              </div>
+            )}
           </Card>
         </div>
 
@@ -336,7 +374,7 @@ export function Crafting() {
                   <ItemGlyph category={itemMap[detail.recipe.outputs[0].itemId]?.category ?? 'other'} name={itemMap[detail.recipe.outputs[0].itemId]?.name ?? '产出'} />
                 )}
                 <div>
-                  <div className="text-[15px] font-medium text-ink">{detail.recipe.name}</div>
+                  <div className="text-[15px] font-medium" style={{ color: QUALITY_COLOR[detail.quality] }}>{detail.recipe.name}</div>
                   <div className="text-[10px] text-muted">
                     {SKILL_BY_ID[detail.recipe.skill]?.name} Lv.{detail.recipe.level} · 单次 {detail.recipe.time} 秒 · {detail.recipe.xp} 经验
                   </div>
@@ -356,14 +394,25 @@ export function Crafting() {
 
               <div className="mt-4 grid grid-cols-2 gap-x-4 border-y border-line py-2">
                 <InfoLine k="材料成本" v={fmt(detail.econ.cost, 0)} />
-                <InfoLine k="产出价值" v={fmt(detail.econ.outputValue, 0)} />
-                <InfoLine k="税费" v={fmt(detail.econ.tax, 0)} tone="danger" />
-                <InfoLine k="固定费用" v={fmt(detail.econ.fee, 0)} />
-                <InfoLine k="净利润" v={fmt(detail.econ.profit, 0)} tone={detail.econ.profit >= 0 ? 'jade' : 'danger'} />
-                <InfoLine k="利润率" v={pct(detail.econ.margin)} />
-                <InfoLine k="每小时利润" v={fmt(detail.econ.profitPerHour, 0)} tone="gold" />
-                <InfoLine k="每小时经验" v={fmt(detail.econ.xpPerHour, 0)} />
+                {detail.econ.costOnly ? (
+                  <InfoLine k="每小时经验" v={fmt(detail.econ.xpPerHour, 0)} />
+                ) : (
+                  <>
+                    <InfoLine k="产出价值" v={fmt(detail.econ.outputValue, 0)} />
+                    <InfoLine k="税费" v={fmt(detail.econ.tax, 0)} tone="danger" />
+                    <InfoLine k="固定费用" v={fmt(detail.econ.fee, 0)} />
+                    <InfoLine k="净利润" v={fmt(detail.econ.profit, 0)} tone={detail.econ.profit >= 0 ? 'jade' : 'danger'} />
+                    <InfoLine k="利润率" v={pct(detail.econ.margin)} />
+                    <InfoLine k="每小时利润" v={fmt(detail.econ.profitPerHour, 0)} tone="gold" />
+                    <InfoLine k="每小时经验" v={fmt(detail.econ.xpPerHour, 0)} />
+                  </>
+                )}
               </div>
+              {detail.econ.costOnly && (
+                <p className="mt-2 text-[9px] leading-4 text-muted">
+                  装备类成品（不含工具）不估价：成品价格不参与计算，仅显示材料成本，也不参与利润排行。
+                </p>
+              )}
               {(sectBlessing.type === 'qiaogong' || artsHallXp > 0) ? (
                 <p className="mt-2 text-[9px] text-jade/80">
                   {sectBlessing.type === 'qiaogong' ? `宗门祈福 · 巧工 +${sectBlessing.value}%` : ''}
@@ -405,13 +454,17 @@ export function Crafting() {
                         <CopyText text={output.item?.name ?? output.itemId} className="text-ink">{output.item?.name ?? output.itemId}</CopyText>
                         <span className="text-muted">× {output.qty}</span>
                       </span>
-                      <span className="num flex items-center gap-0.5 text-muted">
-                        <span>{fmt(output.unit)}</span>
-                        <span>× {output.qty} = <span className="text-gold">{fmt(output.subtotal, 0)}</span></span>
-                        {usesMerchantFallback(prices[output.itemId], settings.priceRules.output, settings.priceRules.missing) ? (
-                          <AlertTriangle size={10} className="text-gold" aria-label="缺少坊市价格，使用商人回收价" />
-                        ) : null}
-                      </span>
+                      {detail.econ.costOnly ? (
+                        <span className="text-[10px] text-muted">成品不估价</span>
+                      ) : (
+                        <span className="num flex items-center gap-0.5 text-muted">
+                          <span>{fmt(output.unit)}</span>
+                          <span>× {output.qty} = <span className="text-gold">{fmt(output.subtotal, 0)}</span></span>
+                          {usesMerchantFallback(prices[output.itemId], settings.priceRules.output, settings.priceRules.missing) ? (
+                            <AlertTriangle size={10} className="text-gold" aria-label="缺少坊市价格，使用商人回收价" />
+                          ) : null}
+                        </span>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -439,8 +492,14 @@ export function Crafting() {
                 </div>
               </div>
               <p className="mt-3 text-[10px] leading-5 text-muted">
-                材料按「材料价格」口径「{PRICE_BASIS_OPTIONS.find((option) => option.value === settings.priceRules.material)?.label ?? settings.priceRules.material}」计价；
-                产出按产物口径「{PRICE_BASIS_OPTIONS.find((option) => option.value === settings.priceRules.output)?.label ?? settings.priceRules.output}」扣税。
+                {detail.econ.costOnly ? (
+                  <>装备类成品（不含工具）按材料成本计算，不估算成品价格、不扣税，也不计入利润排行。</>
+                ) : (
+                  <>
+                    材料按「材料价格」口径「{PRICE_BASIS_OPTIONS.find((option) => option.value === settings.priceRules.material)?.label ?? settings.priceRules.material}」计价；
+                    产出按产物口径「{PRICE_BASIS_OPTIONS.find((option) => option.value === settings.priceRules.output)?.label ?? settings.priceRules.output}」扣税。
+                  </>
+                )}
                 固定费用可在数据页设置。实际游戏中的品质、暴击产出与工具损耗可能让结果偏离。
               </p>
             </Card>

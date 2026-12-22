@@ -22,7 +22,7 @@ import { recipeEconomics, taskEconomics } from '../lib/calc';
 import { dateTime, fmt, pct, timeAgo } from '../lib/format';
 import { Card, ItemGlyph, MerchantPriceLegend, PageHeader, PRICE_BASIS_OPTIONS, SortHeader, Stat, Tag } from '../components/ui';
 import { CATEGORY_META, CATEGORY_ORDER, GATHER_TASKS, RECIPES, SKILL_BY_ID } from '../data/seed';
-import { QUALITY_LABEL } from '../lib/items';
+import { QUALITY_COLOR, QUALITY_LABEL, type Quality } from '../lib/items';
 import { isTradeUnreliable, usesMerchantFallback } from '../lib/prices';
 import { buildItemMap } from '../lib/catalog';
 import { useSort } from '../lib/useSort';
@@ -44,6 +44,7 @@ type Row = {
     margin: number;
     xpPerHour: number;
     locked: boolean;
+    quality?: Quality;
   };
   profitPerHour: number;
   margin: number;
@@ -100,6 +101,7 @@ export function Market() {
           recipe,
           econ: recipeEconomics(recipe, prices, settings.priceMode, settings.taxRate, settings.fee, itemMap, 1, settings.priceRules),
         }))
+        .filter((candidate) => !candidate.econ.costOnly)
         .sort((a, b) => b.econ.profitPerHour - a.econ.profitPerHour);
       const bestRecipe = recipeCandidates.find((candidate) => (profile.skills[candidate.recipe.skill] ?? 0) >= candidate.recipe.level)
         ?? recipeCandidates[0]
@@ -118,6 +120,7 @@ export function Market() {
         ? {
             kind: '制作' as const,
             name: bestRecipe.recipe.name,
+            quality: (bestRecipe.recipe.quality ?? 'ordinary') as Quality,
             skill: bestRecipe.recipe.skill,
             level: bestRecipe.recipe.level,
             profitPerHour: bestRecipe.econ.profitPerHour,
@@ -352,7 +355,7 @@ export function Market() {
                       <td className="text-right">
                         {row.action ? (
                           <div className="inline-flex flex-col items-end">
-                            <span className="text-ink">{row.action.name}</span>
+                            <span className="text-ink" style={row.action.quality ? { color: QUALITY_COLOR[row.action.quality] } : undefined}>{row.action.name}</span>
                             <span className="text-[9px] text-muted">
                               {row.action.kind} · {SKILL_BY_ID[row.action.skill]?.name} Lv.{row.action.level}
                               {row.action.locked ? ' · 未达等级' : ''}
@@ -384,7 +387,12 @@ export function Market() {
                   <div className="truncate text-[12px] text-ink">{row.item.name}</div>
                   <div className="text-[9px] text-muted">
                     {CATEGORY_META[row.item.category].name} · Lv.{row.item.level}
-                    {row.action ? ` · ${row.action.name}` : ''}
+                    {row.action ? (
+                      <>
+                        {' · '}
+                        <span style={row.action.quality ? { color: QUALITY_COLOR[row.action.quality] } : undefined}>{row.action.name}</span>
+                      </>
+                    ) : ''}
                   </div>
                   <div className="mt-0.5 flex gap-2 text-[9.5px]">
                     <span className="text-jade">买 {row.buy == null ? '—' : fmt(row.buy, 0)}</span>
@@ -457,7 +465,7 @@ export function Market() {
               {selected.action && (
                 <div className="mt-4 rounded-lg border border-line bg-panel2/60 p-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-ink">{selected.action.name}</span>
+                    <span className="text-[11px] text-ink" style={selected.action.quality ? { color: QUALITY_COLOR[selected.action.quality] } : undefined}>{selected.action.name}</span>
                     <Tag tone={selected.action.locked ? 'danger' : 'jade'}>{selected.action.locked ? '等级不足' : '可执行'}</Tag>
                   </div>
                   <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[10px]">

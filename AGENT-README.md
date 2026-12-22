@@ -5,7 +5,7 @@
 
 当前基线（以 `src/version.ts` 和用户脚本头为准）：
 
-- 站点版本：`0.3.3`
+- 站点版本：`0.3.6`
 - 用户脚本版本：`0.8.30`
 - 桥接协议：`1`
 
@@ -140,12 +140,14 @@ xxidle.com 游戏标签页
 - 当前数据：292 个制作工作，其中 79 个 `ordinaryOnly`，展开后 **1144 条配方**（292×5 − 79×4）。
 - 品质物品 alias 由 `src/lib/catalog.ts` 的 `buildItemMap()` 从配方输入/输出自动补全；商人基础价按品质档位每档 +10% 生成（`1 + qualityRank × 0.1`）。品质行情缺失时走该兜底价；导入对应品质行情后以行情为准。
 - 修改品质逻辑必须同时检查制作页数量、筛选、成本计算、物品映射和品质行情。
+- 配方名 `Recipe.name` 只保留基础名称：去掉开头表示技能动作的文字（熔炼/锻造/烹饪/炼制/制作/熬制/缝制/炼化/磨制/绘制/制/绘/拓/铸/抽 等，如「锻造玄冥药镰」→「玄冥药镰」）和品质前缀；`·材料` 后缀保留。以材料名开头的特殊配方（「以…炼…」「丹渣制灵肥」「粪肥制灵肥」）不改。品质保存在 `Recipe.quality`，界面用 `QUALITY_COLOR` 给配方名着色。制作页搜索框仍可用 `QUALITY_LABEL` 搜到品质词，品质筛选项保留标签。
 
 ### 7.3 价格与计算
 
 - 价格记录在 `useStore.prices: Record<itemId, PricePoint>`；默认 `source` 为 `merchant` 时取自物品 `basePrice`，导入/手动来源优先级更高。
 - 设置里的取价口径在 `settings.priceRules`：产出默认 `sell`、消耗默认 `buy`、制作材料默认 `buy`、缺失时默认回退 `merchant`。`settings.taxRate` 默认 3%，`fee` 默认 0。不要静默改动这些默认值；用户手动改过的值必须保留。
 - 计算入口在 `src/lib/calc.ts`（`marketUnitPrice`、`recipeEconomics`、`taskEconomics`、`combatEstimate`），价格回退判断在 `src/lib/prices.ts`。改公式要在页面上体现口径和结果，不要只改其中一处。
+- 装备类成品（`category === 'equip'` 且没有 `tool` 字段；**不含工具**）没有稳定成品价：`recipeEconomics` 返回 `costOnly: true`，产出价值与税费为 0，制作页只展示材料成本，不参与利润排行；坊市最佳产出路线会跳过 `costOnly` 配方。工具类（`item.tool` 存在）不在此规则内，仍按成品价格计算利润。不要再用装备类成品的旧价格记录计算利润。
 - 采集/种植的仓库往返、移速、工具强化、百艺加成等逻辑分散在 `src/pages/Gathering.tsx`、`src/lib/bonuses.ts`、`src/lib/sect.ts` 和脚本的 ETA 代码中；改一处要确认另一处期望一致。
 - 仓库排序、总价、商人更优提醒、物品悬浮窗市场价的实现都在用户脚本的仓库分区：排序按**总价**（单价 × 数量），按买方最高价时用净价（买方最高价 × (1 − 税率)）与商人价比较；悬浮窗插在含「商人收购 + 灵石」的最小容器之后，税率取捕获到的 `marketTaxPercent`，缺失时回落 5。改 DOM 选择器时用真实仓库结构回归。
 

@@ -1,6 +1,6 @@
 import gameData from './game-data.json';
 import type { Category, GatherTask, Item, Recipe } from '../types';
-import { QUALITY_LABEL, QUALITY_ORDER } from '../lib/items';
+import { QUALITY_ORDER } from '../lib/items';
 import type { Quality } from '../lib/items';
 
 interface RawItem {
@@ -176,6 +176,17 @@ function buildQualityVariants(work: RawWork): Partial<Record<Quality, RawVariant
   return variants;
 }
 
+/**
+ * 去掉配方名开头表示制作动作/技能的文字（如「锻造玄冥药镰」→「玄冥药镰」），
+ * 保留带 `·材料` 的变体后缀。以材料名开头的特殊配方（如「以木灵心炼玄兽灵核」
+ * 「丹渣制灵肥」「粪肥制灵肥」）不动。
+ */
+const RECIPE_ACTION_PREFIX_RE = /^(?:熔炼|锻造|烹饪|炼制|制作|熬制|缝制|炼化|磨制|绘制|制|绘|拓|铸|抽)/;
+
+function recipeName(rawName: string): string {
+  return rawName.replace(RECIPE_ACTION_PREFIX_RE, '');
+}
+
 export const REAL_RECIPES: Recipe[] = (gameData.works as unknown as RawWork[])
   .filter((work) => work.kind === 'crafting' && work.outputs && Object.keys(work.outputs).length > 0)
   .flatMap((work) => {
@@ -193,7 +204,7 @@ export const REAL_RECIPES: Recipe[] = (gameData.works as unknown as RawWork[])
       if (!inputs.length || !outputs.length) return [];
       return [{
         id: quality === 'ordinary' ? work.id : `${work.id}_q_${quality}`,
-        name: quality === 'ordinary' ? work.name : `${QUALITY_LABEL[quality]}${work.name}`,
+        name: recipeName(work.name),
         skill: work.skill,
         level: work.level,
         time: Math.max(1, Math.round(work.durationMs / 1000)),

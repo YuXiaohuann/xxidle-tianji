@@ -1,5 +1,5 @@
 /** 网页版本；只随本站页面/数据格式发版。 */
-export const SITE_VERSION = '0.3.3';
+export const SITE_VERSION = '0.3.6';
 
 /** 线上站点地址，用于 canonical / Open Graph / 部署说明。 */
 export const SITE_URL = 'https://xxidle-tianji.pages.dev';

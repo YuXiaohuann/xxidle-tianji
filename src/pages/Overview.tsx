@@ -25,6 +25,7 @@ import type { Item } from '../types';
 import { dateTime, fmt, pct, timeAgo } from '../lib/format';
 import { Bar, Card, InfoLine, PageHeader, SortHeader, Stat, Tag } from '../components/ui';
 import { GATHER_TASKS, RECIPES, SKILL_BY_ID, SKILLS } from '../data/seed';
+import { QUALITY_COLOR, type Quality } from '../lib/items';
 import { useSort } from '../lib/useSort';
 
 type OverviewSort = 'name' | 'kind' | 'skill' | 'profit' | 'margin' | 'xp';
@@ -66,6 +67,7 @@ export function Overview() {
           name: recipe.name,
           skill: recipe.skill,
           level: recipe.level,
+          quality: (recipe.quality ?? 'ordinary') as Quality,
           economics,
           ...warningsFor(economics.inputs, economics.outputs),
         };
@@ -97,7 +99,7 @@ export function Overview() {
   const topRows = useMemo(
     () =>
       [...recipeRows.map((r) => ({ ...r, profit: r.economics.profitPerHour, margin: r.economics.margin, xp: r.economics.xpPerHour })),
-        ...taskRows.map((r) => ({ ...r, profit: r.economics.profitPerHour, margin: r.economics.outputValue > 0 ? r.economics.profit / r.economics.outputValue : 0, xp: r.economics.xpPerHour }))]
+        ...taskRows.map((r) => ({ ...r, quality: undefined as Quality | undefined, profit: r.economics.profitPerHour, margin: r.economics.outputValue > 0 ? r.economics.profit / r.economics.outputValue : 0, xp: r.economics.xpPerHour }))]
         .filter((row) => (profile.skills[row.skill] ?? 0) >= row.level)
         .sort((a, b) => b.profit - a.profit)
         .slice(0, 7),
@@ -231,7 +233,7 @@ export function Overview() {
                           <span className={row.kind === '制作' ? 'text-jade' : 'text-gold'}>
                             {row.kind === '制作' ? <FlaskConical size={13} /> : <Pickaxe size={13} />}
                           </span>
-                          <span className="text-ink">{row.name}</span>
+                          <span className="text-ink" style={row.quality ? { color: QUALITY_COLOR[row.quality] } : undefined}>{row.name}</span>
                         </div>
                       </td>
                       <td><Tag tone={row.kind === '制作' ? 'jade' : 'gold'}>{row.kind}</Tag></td>
@@ -263,7 +265,7 @@ export function Overview() {
                       <span className={row.kind === '制作' ? 'text-jade' : 'text-gold'}>
                         {row.kind === '制作' ? <FlaskConical size={12} /> : <Pickaxe size={12} />}
                       </span>
-                      <span className="truncate">{row.name}</span>
+                      <span className="truncate" style={row.quality ? { color: QUALITY_COLOR[row.quality] } : undefined}>{row.name}</span>
                     </div>
                     <div className="mt-0.5 text-[9.5px] text-muted">{SKILL_BY_ID[row.skill]?.name} · Lv.{row.level} · {row.kind}</div>
                   </div>

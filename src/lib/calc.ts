@@ -59,6 +59,8 @@ export interface RecipeEconomics {
   xpPerHour: number;
   timePerCraft: number;
   outputValue: number;
+  /** 装备类成品没有可信的成品价，只计算材料成本，不参与利润计算。 */
+  costOnly: boolean;
   inputs: Array<{ item?: Item; itemId: string; qty: number; unit: number; subtotal: number }>;
   outputs: Array<{ item?: Item; itemId: string; qty: number; unit: number; subtotal: number }>;
 }
@@ -81,8 +83,18 @@ export function recipeEconomics(
     const unit = marketUnitPrice(prices, input.itemId, inputPriceBasis(item, priceRules, inputBasis), item?.basePrice ?? 0, missing);
     return { item, itemId: input.itemId, qty: input.qty * quantity, unit, subtotal: unit * input.qty * quantity };
   });
+  // 装备（不含工具）的坊市行情按词条实例拆分成不同 ID，不能可靠对应到某个成品价。
+  // 这类配方只计算材料成本，产出不估价、不扣税，也不参与利润排名。
+  const costOnly = recipe.outputs.length > 0
+    && recipe.outputs.every((output) => {
+      const item = items[output.itemId];
+      return item?.category === 'equip' && !item.tool;
+    });
   const outputs = recipe.outputs.map((output) => {
     const item = items[output.itemId];
+    if (costOnly) {
+      return { item, itemId: output.itemId, qty: output.qty * quantity, unit: 0, subtotal: 0 };
+    }
     const unit = marketUnitPrice(prices, output.itemId, outputBasis, item?.basePrice ?? 0, missing);
     return { item, itemId: output.itemId, qty: output.qty * quantity, unit, subtotal: unit * output.qty * quantity };
   });
@@ -106,6 +118,7 @@ export function recipeEconomics(
     xpPerHour: totalTime > 0 ? (recipe.xp * quantity * 3600) / totalTime : 0,
     timePerCraft: totalTime,
     outputValue,
+    costOnly,
     inputs,
     outputs,
   };
