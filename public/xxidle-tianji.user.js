@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.32
-// @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），自动读取游戏物品/商人价/配方等静态数据，支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、收获记录坊市对比与利润、队伍近1小时战斗统计、舆图队友坐标与队友离线提醒、天机阁站内同步
+// @version      0.8.33
+// @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），自动读取游戏物品/商人价/配方等静态数据，支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、收获记录坊市对比与利润（打开时按需刷新行情）、队伍近1小时战斗统计、舆图队友坐标与队友离线提醒、天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
 // @match        https://cdn.xxidle.com/*
@@ -32,7 +32,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.32';
+  const SCRIPT_VERSION = '0.8.33';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const GAME_DATA_KEY = 'tianji-game-data-v1';
@@ -510,6 +510,7 @@
     reqId: 1000000000,
     marketPending: false,
     marketAt: 0,
+    marketQuotesAt: 0,
     marketItems: new Map(),
     marketMessages: 0,
     marketTaxPercent: null,
@@ -940,15 +941,18 @@
     if (data.t === 'chat_message' && data.message) handleIncomingChat(data.message);
     if (data.t === 'market_summary') {
       ingestMarketRows(data.rows, data.full === true);
+      state.marketQuotesAt = Date.now();
     }
     if (data.t === 'market_depth' && data.itemId) {
       const book = data.book || {};
       ingestMarketSide(data.itemId, 'buy', book.ask ?? book.asks?.[0] ?? data.ask);
       ingestMarketSide(data.itemId, 'sell', book.bid ?? book.bids?.[0] ?? data.bid);
+      state.marketQuotesAt = Date.now();
     }
     if (data.t === 'market_result' && data.view) {
       ingestMarketView(data.view);
       state.marketPending = false;
+      state.marketQuotesAt = Date.now();
     }
     if (data.t === 'monsters') {
       state.monsterTuning = data.tuning || (data.monsters && data.monsters.tuning) || null;
@@ -1050,9 +1054,10 @@
   function requestMarket(force) {
     // 不要直接发 market 包：新版服务器会把这种非 UI 请求当成异常并断开 WebSocket。
     // 改为打开游戏自己的「坊市」，让游戏客户端发送合法的 market view，脚本只负责捕获。
-    const open = document.querySelector('.market-window, .market-vault-window, [aria-label="坊市"]');
-    if (open) return true;
+    // 只认真正的坊市窗口；侧栏按钮自身的 aria-label 也是「坊市」，不能当成已打开。
+    if (document.querySelector('.market-window, .market-vault-window')) return true;
     const button = Array.from(document.querySelectorAll('button')).find((item) => {
+      if (item.closest('.market-window, .market-vault-window')) return false;
       const title = item.getAttribute('title') || item.getAttribute('aria-label') || '';
       return title === '坊市';
     });
@@ -3707,6 +3712,147 @@ const GEAR_SET_DEFS = {
     };
   }
 
+  // 打开收获记录时按需补拉游戏自己的坊市行情；限时、限频、优先使用已有行情。
+  const ACTIVITY_MARKET_AUTO_TTL_MS = 5 * 60 * 1000;
+  const ACTIVITY_MARKET_AUTO_RETRY_MS = 60 * 1000;
+  const ACTIVITY_MARKET_AUTO_TIMEOUT_MS = 10000;
+  const ACTIVITY_MARKET_AUTO_CLOSE_DELAY_MS = 700;
+  const activityMarketAuto = {
+    panelOpen: false,
+    eligible: false,
+    lastAttemptAt: 0,
+    pendingSince: 0,
+    respondedAt: 0,
+    beforeQuotesAt: 0,
+    beforeMessages: 0,
+    observedQuotesAt: 0,
+    missingSuppressUntil: 0,
+    openedByUs: false,
+    lastSuccessAt: 0,
+    lastError: '',
+    autoRefreshes: 0,
+  };
+
+  function activityMarketMissingQuotes(records) {
+    let missingOutputs = 0;
+    let missingConsumed = 0;
+    for (const record of records.values()) {
+      for (const [itemId, rawQuantity] of Object.entries(record.items || {})) {
+        if (Number(rawQuantity) > 0 && !activityMarketBid(itemId)) missingOutputs += 1;
+      }
+      for (const [itemId, rawQuantity] of Object.entries(record.consumed || {})) {
+        if (Number(rawQuantity) > 0 && !activityMarketAsk(itemId)) missingConsumed += 1;
+      }
+    }
+    return { missingOutputs, missingConsumed };
+  }
+
+  function activityCloseAutoOpenedMarket() {
+    const win = document.querySelector('.market-window');
+    if (!win) return false;
+    const button = win.querySelector('button.window-close[aria-label="关闭"]') || win.querySelector('button.window-close');
+    if (!button) return false;
+    button.click();
+    return true;
+  }
+
+  function activityReopenRecordPanel() {
+    const findRecordButton = () => Array.from(document.querySelectorAll('button')).find((button) => (
+      button.offsetParent !== null && (button.innerText || '').trim() === '收获记录'
+    ));
+    let button = findRecordButton();
+    if (button) {
+      button.click();
+      return true;
+    }
+    const more = Array.from(document.querySelectorAll('button')).find((item) => (
+      item.offsetParent !== null && (item.title === '更多' || (item.innerText || '').trim() === '更多')
+    ));
+    if (!more) return false;
+    more.click();
+    window.setTimeout(() => {
+      const item = findRecordButton();
+      if (item) item.click();
+    }, 80);
+    return true;
+  }
+
+  function activityRestoreAfterAutoMarket() {
+    activityCloseAutoOpenedMarket();
+    window.setTimeout(activityReopenRecordPanel, 120);
+  }
+
+  function activityMarketAutoTick(records, justOpened) {
+    const auto = activityMarketAuto;
+    const now = Date.now();
+    const quotesAt = Number(state.marketQuotesAt) || 0;
+    if (justOpened) auto.eligible = true;
+    if (auto.pendingSince) {
+      const gotQuotes = quotesAt > auto.beforeQuotesAt;
+      if (gotQuotes) {
+        auto.missingSuppressUntil = now + ACTIVITY_MARKET_AUTO_TTL_MS;
+        if (!auto.respondedAt) auto.respondedAt = now;
+        if (now - auto.respondedAt >= ACTIVITY_MARKET_AUTO_CLOSE_DELAY_MS) {
+          auto.pendingSince = 0;
+          auto.respondedAt = 0;
+          auto.lastSuccessAt = now;
+          auto.lastError = '';
+          auto.autoRefreshes += 1;
+          auto.eligible = false;
+          if (auto.openedByUs) {
+            auto.openedByUs = false;
+            activityRestoreAfterAutoMarket();
+          }
+        }
+        return;
+      }
+      if (now - auto.pendingSince >= ACTIVITY_MARKET_AUTO_TIMEOUT_MS) {
+        auto.pendingSince = 0;
+        auto.respondedAt = 0;
+        auto.lastError = 'timeout';
+        if (auto.openedByUs) {
+          auto.openedByUs = false;
+          activityRestoreAfterAutoMarket();
+        }
+      }
+      return;
+    }
+    if (!auto.eligible) {
+      auto.observedQuotesAt = quotesAt;
+      return;
+    }
+    // 其他途径刚拉过行情（或自动刷新刚完成）后，缺报价项在 TTL 内不再重复补刷。
+    if (quotesAt && quotesAt !== auto.observedQuotesAt) {
+      auto.missingSuppressUntil = now + ACTIVITY_MARKET_AUTO_TTL_MS;
+    }
+    auto.observedQuotesAt = quotesAt;
+    // 已有打开着的坊市窗口时只被动接收，不再替用户点击或关闭。
+    if (document.querySelector('.market-window, .market-vault-window')) return;
+    const age = quotesAt ? now - quotesAt : Infinity;
+    const stale = age > ACTIVITY_MARKET_AUTO_TTL_MS;
+    const missing = !stale && now >= auto.missingSuppressUntil && (() => {
+      const gap = activityMarketMissingQuotes(records);
+      return gap.missingOutputs + gap.missingConsumed > 0;
+    })();
+    if (!stale && !missing) {
+      auto.eligible = false;
+      return;
+    }
+    if (now - auto.lastAttemptAt < ACTIVITY_MARKET_AUTO_RETRY_MS) return;
+    auto.lastAttemptAt = now;
+    auto.beforeQuotesAt = quotesAt;
+    auto.beforeMessages = Number(state.marketMessages) || 0;
+    auto.lastError = '';
+    const opened = requestMarket(true);
+    if (opened) {
+      auto.pendingSince = now;
+      auto.respondedAt = 0;
+      auto.openedByUs = true;
+    } else {
+      auto.lastError = 'no-market-button';
+    }
+  }
+
   function activitySetProfitMetric(valueEl, kind, label, value, title) {
     let span = valueEl.querySelector(`:scope > .tianji-activity-profit[data-tianji-metric="${kind}"]`);
     if (!span) {
@@ -3756,7 +3902,14 @@ const GEAR_SET_DEFS = {
 
   function activityMarketTick() {
     const articles = document.querySelectorAll('.activity-record');
-    if (!articles.length) return;
+    if (!articles.length) {
+      activityMarketAuto.panelOpen = false;
+      if (!activityMarketAuto.pendingSince) activityMarketAuto.eligible = false;
+      activityMarketAutoTick(new Map(), false);
+      return;
+    }
+    const justOpened = !activityMarketAuto.panelOpen;
+    activityMarketAuto.panelOpen = true;
     const save = state.save || {};
     const records = new Map();
     const addRecords = (list) => {
@@ -3792,6 +3945,7 @@ const GEAR_SET_DEFS = {
       );
       activityRenderMarketDetail(article, summary);
     }
+    activityMarketAutoTick(records, justOpened);
   }
 
   // ── Warehouse gear compare window ─────────────────────────────
@@ -4939,6 +5093,16 @@ const GEAR_SET_DEFS = {
     },
     get teamHistory() {
       return teamTelemetryDebug();
+    },
+    get marketAutoRefresh() {
+      return {
+        ...activityMarketAuto,
+        marketQuotesAt: state.marketQuotesAt,
+        marketMessages: state.marketMessages,
+        marketAt: state.marketAt,
+        quoteAgeMs: state.marketQuotesAt ? Date.now() - state.marketQuotesAt : null,
+        windowOpen: !!document.querySelector('.market-window, .market-vault-window'),
+      };
     },
     get activityMarket() {
       const current = state.save && state.save.activityCurrent;
