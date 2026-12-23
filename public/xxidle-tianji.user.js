@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.36
+// @version      0.8.37
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），自动读取游戏物品/商人价/配方等静态数据，支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、收获记录坊市对比与利润（打开时按需刷新行情）、队伍近1小时战斗统计、舆图队友坐标与队友离线提醒、天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -32,7 +32,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.36';
+  const SCRIPT_VERSION = '0.8.37';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const GAME_DATA_KEY = 'tianji-game-data-v1';
@@ -2345,20 +2345,23 @@
   }
 
   function etaSkillRender() {
-    const plan = document.querySelector('.ledger-plan');
     const mode = document.querySelector('#work-mode-quantity');
     const chosen = !!(mode && mode.classList.contains('chosen'));
-    if (!plan || !chosen || plan.getBoundingClientRect().width <= 0) {
+    // 游戏 2026-12 的布局把安排控件放进 .work-plan；.ledger-plan 现在只是底部操作栏。
+    // 跟着选中的模式按钮找最近的容器，旧版 .ledger-plan 布局仍兼容。
+    const plan = mode && mode.closest('.work-plan, .ledger-plan');
+    if (!mode || !chosen || !plan || plan.getBoundingClientRect().width <= 0) {
       if (etaSkill.el) etaSkill.el.style.display = 'none';
       return;
     }
-    const anchor = [...plan.querySelectorAll('p')].find((node) => /采满\s*[\d,]+\s*份/.test(node.textContent || ''));
+    // 采集写「采满 N 份后停下」，制作写「做满 N 份，成品回仓」。
+    const anchor = [...plan.querySelectorAll('p')].find((node) => /(?:采满|做满)\s*[\d,]+\s*份/.test(node.textContent || ''));
     if (!anchor) {
       if (etaSkill.el) etaSkill.el.style.display = 'none';
       return;
     }
     const input = plan.querySelector('.quantity-row input');
-    const quantityText = /采满\s*([\d,]+)\s*份/.exec(anchor.textContent || '');
+    const quantityText = /(?:采满|做满)\s*([\d,]+)\s*份/.exec(anchor.textContent || '');
     const quantity = input && input.value !== ''
       ? Number(input.value) || 0
       : quantityText
@@ -2368,9 +2371,15 @@
       if (etaSkill.el) etaSkill.el.style.display = 'none';
       return;
     }
-    const info = document.querySelector('.ledger-info');
+    // 制作类作品的左列 .ledger-info 只显示材料，没有「每份 x 秒」；
+    // 制作/采集的周期都在当前作品的明细卡 `.ledger-card` 里。
+    const detail = document.querySelector('.ledger-detail-scroll .ledger-card') || document.querySelector('.ledger-card');
+    const info = document.querySelector('.ledger-row.selected .ledger-info')
+      || document.querySelector('.ledger-row.running.selected .ledger-info')
+      || document.querySelector('.ledger-info');
     const row = document.querySelector('.ledger-row.running.selected');
-    const cycleMatch = /每份\s*([\d.]+)\s*秒/.exec((info && info.textContent) || '')
+    const cycleMatch = /每份\s*([\d.]+)\s*秒/.exec((detail && detail.textContent) || '')
+      || /每份\s*([\d.]+)\s*秒/.exec((info && info.textContent) || '')
       || /每份\s*([\d.]+)\s*秒/.exec((row && row.textContent) || '');
     let cycle = cycleMatch ? Number(cycleMatch[1]) * 1000 : 0;
     if (!(cycle > 0)) cycle = Number(state.save && state.save.task && state.save.task.cycleMs) || 0;

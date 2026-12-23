@@ -6,7 +6,7 @@
 当前基线（以 `src/version.ts` 和用户脚本头为准）：
 
 - 站点版本：`0.3.10`
-- 用户脚本版本：`0.8.36`
+- 用户脚本版本：`0.8.37`
 - 桥接协议：`1`
 
 ## 1. 先做这三件事
@@ -225,6 +225,7 @@ xxidle.com 游戏标签页
 
 ### E. 仓库/行情 UI 改造
 
+- 百艺道图「按份数」预计时间（`etaSkillRender`）：模式控件在 `.work-plan` 里（`#work-mode-quantity.chosen`、`.quantity-row input`）；`.ledger-plan` 现在只是底部操作栏，不能到那里找模式或文本。采集的确认文案是「采满 N 份后停下」，制作的是「做满 N 份，成品回仓」，锚点必须同时匹配 `(?:采满|做满)`。工作周期优先从当前作品明细 `.ledger-detail-scroll .ledger-card` 的「每份 x 秒」读取（制作类左侧 `.ledger-info` 只列材料，没有周期），再回退 `.ledger-row.selected .ledger-info` / `.running.selected`。
 - 真实结构：`.warehouse-window.vault-window`、`.vault-body`、`.vault-shelf`、`.vault-shelf-head`、`.vault-shelf-row.is-grid`、`button.vault-item[data-item-id]`（含 `data-item-quality`、`aria-label="… × N"`）。
 - 排序通过 `style.order` 控制每个分类内的槽位；不要重排整个 DOM 导致游戏事件或选中态失效。
 - 商人价优先取 `dynamicGameMerchant`（游戏导出的 `variantPrices`/`items`），旧 `VAULT_ITEM_PRICES` 只在无动态数据时兜底；悬浮窗市场价和商人比较依赖 `state.marketItems` 与税率。没有行情时显示「暂无行情」并提示手动打开坊市，不得显示 0 元行情。刷新页面后 `restoreCachedMarketQuotes()` 从 GM 快照恢复上次 `state.marketItems` 作为缓存（不恢复 `marketFull`，并标注缓存时间），新行情到达后自动覆盖。
