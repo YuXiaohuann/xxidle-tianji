@@ -570,7 +570,7 @@ export function useCatalogMap(): Record<string, Item> {
   return useMemo(() => buildItemMap(catalog), [catalog]);
 }
 
-/** 定期更新当前时间，让超过 5 分钟的行情能在已经打开的页面上自动降级并提示。 */
+/** 定期更新当前时间，让超过 1 小时的行情能在已经打开的页面上自动降级并提示。 */
 export function useMarketNow(): number {
   const marketCapturedAt = useStore((s) => s.marketCapturedAt);
   const [now, setNow] = useState(() => Date.now());

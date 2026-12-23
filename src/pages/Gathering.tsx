@@ -15,6 +15,7 @@ import { marketUnitPrice, taskEconomics } from '../lib/calc';
 import { adjustQualityWeights, DEFAULT_QUALITY_WEIGHTS, getGatheringBonuses, weightedCatch, type GatheringBonuses } from '../lib/bonuses';
 import { fmt, pct } from '../lib/format';
 import { Card, CopyText, InfoLine, ItemGlyph, MerchantPriceLegend, PageHeader, SortHeader, Stat, Tag } from '../components/ui';
+import { UpgradePlanCard } from '../components/UpgradePlanCard';
 import { GATHER_TASKS, SKILL_BY_ID, SKILLS } from '../data/seed';
 import { QUALITY_COLOR, QUALITY_LABEL, QUALITY_ORDER } from '../lib/items';
 import { isTradeUnreliable, usesMerchantFallback } from '../lib/prices';
@@ -157,6 +158,7 @@ export function Gathering() {
   const [xpBonus, setXpBonus] = useState(0);
   const [costPerHour, setCostPerHour] = useState(0);
   const [autoCalc, setAutoCalc] = useState(true);
+  const [manualOpen, setManualOpen] = useState(false);
   const [bagItems, setBagItems] = useState(39);
   const [workTrips, setWorkTrips] = useState<Record<string, WorkTrip>>(loadWorkTrips);
   const [extraBuffs, setExtraBuffs] = useState<ExtraBuffs>(loadExtraBuffs);
@@ -280,12 +282,14 @@ export function Gathering() {
     setSpeedBonus(((gameBonuses.levelSpeed ?? 0) + (gameBonuses.toolSpeed ?? 0)) / 100);
     setXpBonus((gameBonuses.xpPercent ?? 0) / 100);
     setAutoCalc(false);
+    setManualOpen(true);
   };
 
   const effectiveSpeed = autoCalc && detail
     ? detail.bonuses.levelSpeed + detail.bonuses.toolSpeed + extraBuffs.speed / 100
     : speedBonus;
   const effectiveXp = autoCalc && detail ? detail.bonuses.xpPercent / 100 : xpBonus;
+  const effectiveYield = autoCalc ? yieldBonus + extraBuffs.yieldPct / 100 : yieldBonus;
   const perBag = detail?.econ.itemsPerTrip || 1;
   const workSecPerBag = detail ? detail.econ.workCycle * perBag : 0;
   const tripSecPerBag = detail?.econ.tripSeconds ?? 0;
@@ -528,7 +532,13 @@ export function Gathering() {
                 </span>
                 <div className="flex gap-1.5">
                   {!autoCalc && gameBonuses ? <button className="btn btn-sm border-jade/30 text-jade" onClick={applyGameBonuses}>套用面板</button> : null}
-                  <button className={`btn btn-sm ${autoCalc ? 'border-jade/30 text-jade' : ''}`} onClick={() => setAutoCalc((value) => !value)}>
+                  <button
+                    className={`btn btn-sm ${autoCalc ? 'border-jade/30 text-jade' : ''}`}
+                    onClick={() => {
+                      if (autoCalc) setManualOpen(true);
+                      setAutoCalc((value) => !value);
+                    }}
+                  >
                     {autoCalc ? '切到手动' : '自动计算'}
                   </button>
                 </div>
@@ -572,91 +582,106 @@ export function Gathering() {
                 ) : null}
               </details>
 
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <label>
-                  <span className="field-label">速度加成 · % {autoCalc ? '（自动）' : ''}</span>
-                  <input className="input h-8 text-right text-[11px] disabled:opacity-70" type="number" step="0.1" disabled={autoCalc} value={Number((effectiveSpeed * 100).toFixed(1))} onChange={(event) => setSpeedBonus(Number(event.target.value) / 100)} />
-                </label>
-                <label>
-                  <span className="field-label">产量加成 · %</span>
-                  <input className="input h-8 text-right text-[11px]" type="number" step="0.1" value={Number((yieldBonus * 100).toFixed(1))} onChange={(event) => setYieldBonus(Number(event.target.value) / 100)} />
-                </label>
-                <label>
-                  <span className="field-label">经验加成 · % {autoCalc ? '（自动）' : ''}</span>
-                  <input className="input h-8 text-right text-[11px] disabled:opacity-70" type="number" step="0.1" disabled={autoCalc} value={Number((effectiveXp * 100).toFixed(1))} onChange={(event) => setXpBonus(Number(event.target.value) / 100)} />
-                </label>
-                <label>
-                  <span className="field-label">工具 / 补给成本 · 灵石 / 小时</span>
-                  <input className="input h-8 text-right text-[11px]" type="number" value={costPerHour} onChange={(event) => setCostPerHour(Math.max(0, Number(event.target.value)))} />
-                </label>
-              </div>
-
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                <label>
-                  <span className="field-label">每趟仓库份数</span>
-                  <input className="input h-8 text-right text-[11px]" type="number" min={1} step={1} value={bagItems} onChange={(event) => setBagItems(Math.max(1, Math.round(Number(event.target.value) || 1)))} />
-                </label>
-                <label>
-                  <span className="field-label">
-                    仓库往返 · 秒
-                    <span className="ml-1 text-muted/60">
-                      {workTrips[detail.task.id]?.source === 'manual' ? '手动' : workTrips[detail.task.id] ? '自动' : '未记录'}
-                    </span>
+              <details
+                className="mt-2 rounded-lg border border-line/60 bg-panel2/40 px-2.5 py-2 text-[10px]"
+                open={manualOpen}
+                onToggle={(event) => setManualOpen(event.currentTarget.open)}
+              >
+                <summary className="cursor-pointer text-muted">
+                  手动调整
+                  <span className="ml-1 text-muted/50">（速度 / 产量 / 经验 / 成本 / 每趟份数 / 往返）</span>
+                  <span className="mt-0.5 block text-[9px] text-muted/60">
+                    当前：速度 +{(effectiveSpeed * 100).toFixed(1)}% · 经验 +{(effectiveXp * 100).toFixed(1)}% · 产量 +{(effectiveYield * 100).toFixed(1)}% · 成本 {fmt(costPerHour, 0)} 灵石/时 · 每趟 {bagItems} 份 · 往返 {workTrips[detail.task.id] ? `${workTrips[detail.task.id].seconds.toFixed(1)}s` : '未记录'}
                   </span>
-                  <input
-                    className="input h-8 text-right text-[11px]"
-                    type="number"
-                    min={0}
-                    step={0.1}
-                    placeholder="未记录"
-                    value={workTrips[detail.task.id] ? workTrips[detail.task.id].seconds : ''}
-                    onChange={(event) => {
-                      const raw = event.target.value;
-                      if (raw === '') {
-                        setWorkTrips((prev) => {
-                          const next = { ...prev };
-                          delete next[detail.task.id];
-                          return next;
-                        });
-                        return;
-                      }
-                      const seconds = Math.max(0, Number(raw) || 0);
-                      setWorkTrips((prev) => ({
-                        ...prev,
-                        [detail.task.id]: { seconds, source: 'manual', at: Date.now() },
-                      }));
-                    }}
-                  />
-                </label>
-              </div>
-              {activeTrip ? (
-                <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[9px] text-muted">
-                  {activeTrip.workId === detail.task.id ? (
-                    <span>
-                      当前任务实测往返 <b className="text-gold">{activeTrip.seconds.toFixed(1)}s</b>
-                      {Math.abs(activeTrip.expectedSeconds - activeTrip.seconds) >= 0.05
-                        ? <>（各点平均 {activeTrip.expectedSeconds.toFixed(1)}s）</>
-                        : null}
-                    </span>
-                  ) : (
-                    <span>当前任务属于其他工作，未套用它的往返</span>
-                  )}
-                  {activeTrip.workId === detail.task.id ? (
-                    <button
-                      className="btn btn-sm"
-                      onClick={() => setWorkTrips((prev) => ({
-                        ...prev,
-                        [detail.task.id]: { seconds: activeTrip.expectedSeconds, source: 'measured', at: Date.now() },
-                      }))}
-                    >
-                      按平均重记
-                    </button>
+                </summary>
+                <div className="mt-2 space-y-2">
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <label>
+                      <span className="field-label">速度加成 · % {autoCalc ? '（自动）' : ''}</span>
+                      <input className="input h-8 text-right text-[11px] disabled:opacity-70" type="number" step="0.1" disabled={autoCalc} value={Number((effectiveSpeed * 100).toFixed(1))} onChange={(event) => setSpeedBonus(Number(event.target.value) / 100)} />
+                    </label>
+                    <label>
+                      <span className="field-label">产量加成 · %</span>
+                      <input className="input h-8 text-right text-[11px]" type="number" step="0.1" value={Number((yieldBonus * 100).toFixed(1))} onChange={(event) => setYieldBonus(Number(event.target.value) / 100)} />
+                    </label>
+                    <label>
+                      <span className="field-label">经验加成 · % {autoCalc ? '（自动）' : ''}</span>
+                      <input className="input h-8 text-right text-[11px] disabled:opacity-70" type="number" step="0.1" disabled={autoCalc} value={Number((effectiveXp * 100).toFixed(1))} onChange={(event) => setXpBonus(Number(event.target.value) / 100)} />
+                    </label>
+                    <label>
+                      <span className="field-label">工具 / 补给成本 · 灵石 / 小时</span>
+                      <input className="input h-8 text-right text-[11px]" type="number" value={costPerHour} onChange={(event) => setCostPerHour(Math.max(0, Number(event.target.value)))} />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <label>
+                      <span className="field-label">每趟仓库份数</span>
+                      <input className="input h-8 text-right text-[11px]" type="number" min={1} step={1} value={bagItems} onChange={(event) => setBagItems(Math.max(1, Math.round(Number(event.target.value) || 1)))} />
+                    </label>
+                    <label>
+                      <span className="field-label">
+                        仓库往返 · 秒
+                        <span className="ml-1 text-muted/60">
+                          {workTrips[detail.task.id]?.source === 'manual' ? '手动' : workTrips[detail.task.id] ? '自动' : '未记录'}
+                        </span>
+                      </span>
+                      <input
+                        className="input h-8 text-right text-[11px]"
+                        type="number"
+                        min={0}
+                        step={0.1}
+                        placeholder="未记录"
+                        value={workTrips[detail.task.id] ? workTrips[detail.task.id].seconds : ''}
+                        onChange={(event) => {
+                          const raw = event.target.value;
+                          if (raw === '') {
+                            setWorkTrips((prev) => {
+                              const next = { ...prev };
+                              delete next[detail.task.id];
+                              return next;
+                            });
+                            return;
+                          }
+                          const seconds = Math.max(0, Number(raw) || 0);
+                          setWorkTrips((prev) => ({
+                            ...prev,
+                            [detail.task.id]: { seconds, source: 'manual', at: Date.now() },
+                          }));
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {activeTrip ? (
+                    <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[9px] text-muted">
+                      {activeTrip.workId === detail.task.id ? (
+                        <span>
+                          当前任务实测往返 <b className="text-gold">{activeTrip.seconds.toFixed(1)}s</b>
+                          {Math.abs(activeTrip.expectedSeconds - activeTrip.seconds) >= 0.05
+                            ? <>（各点平均 {activeTrip.expectedSeconds.toFixed(1)}s）</>
+                            : null}
+                        </span>
+                      ) : (
+                        <span>当前任务属于其他工作，未套用它的往返</span>
+                      )}
+                      {activeTrip.workId === detail.task.id ? (
+                        <button
+                          className="btn btn-sm"
+                          onClick={() => setWorkTrips((prev) => ({
+                            ...prev,
+                            [detail.task.id]: { seconds: activeTrip.expectedSeconds, source: 'measured', at: Date.now() },
+                          }))}
+                        >
+                          按平均重记
+                        </button>
+                      ) : null}
+                    </div>
                   ) : null}
+                  <p className="mt-1 text-[9px] leading-4 text-muted/70">
+                    往返按工作分别记录：当前导入的任务会自动记录；其他工作跑一次并同步后也会记录。没记录的工作按 0 秒计算，可手动填。
+                  </p>
                 </div>
-              ) : null}
-              <p className="mt-1 text-[9px] leading-4 text-muted/70">
-                往返按工作分别记录：当前导入的任务会自动记录；其他工作跑一次并同步后也会记录。没记录的工作按 0 秒计算，可手动填。
-              </p>
+              </details>
 
               <div className="mt-4 grid grid-cols-2 gap-x-4 border-y border-line py-2">
                 <InfoLine k="产出价值 / 次" v={fmt(detail.econ.outputValue, 0)} />
@@ -767,6 +792,21 @@ export function Gathering() {
                 <button className="btn btn-sm flex-1" onClick={() => { setSpeedBonus(0); setYieldBonus(0); setXpBonus(0); setCostPerHour(0); setAutoCalc(true); }}>重置加成</button>
               </div>
             </Card>
+
+            <UpgradePlanCard
+              key={detail.task.skill}
+              mode="gather"
+              skillName={SKILL_BY_ID[detail.task.skill]?.name ?? detail.task.skill}
+              skillLevel={profile.skills[detail.task.skill]}
+              skillXp={profile.skillXp?.[detail.task.skill]}
+              xpPerRun={detail.econ.xpPerRun}
+              secondsPerRun={detail.econ.cycleTime}
+              requiredLevel={detail.task.level}
+              materialCost={detail.econ.cost}
+              revenue={detail.econ.outputValue - detail.econ.tax}
+              profit={detail.econ.profit}
+              storage={profile.storage}
+            />
 
             <Card title="计算说明">
               <p className="text-[10px] leading-5 text-muted">

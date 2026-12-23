@@ -14,6 +14,7 @@ import {
 import { useStore, useCatalog, useMarketPrices } from '../store/useStore';
 import { inputPriceBasis, recipeEconomics } from '../lib/calc';import { fmt, pct } from '../lib/format';
 import { Card, CopyText, InfoLine, ItemGlyph, MerchantPriceLegend, PageHeader, PRICE_BASIS_OPTIONS, SortHeader, Stat, Tag } from '../components/ui';
+import { UpgradePlanCard } from '../components/UpgradePlanCard';
 import { RECIPES, SKILL_BY_ID } from '../data/seed';
 import { QUALITY_COLOR, QUALITY_LABEL, QUALITY_ORDER, type Quality } from '../lib/items';
 import { buildItemMap } from '../lib/catalog';
@@ -485,6 +486,30 @@ export function Crafting() {
 
               {detail.recipe.note && <p className="mt-3 text-[10px] leading-4 text-muted">{detail.recipe.note}</p>}
             </Card>
+
+            <UpgradePlanCard
+              key={detail.recipe.skill}
+              mode="craft"
+              skillName={SKILL_BY_ID[detail.recipe.skill]?.name ?? detail.recipe.skill}
+              skillLevel={profile.skills[detail.recipe.skill]}
+              skillXp={profile.skillXp?.[detail.recipe.skill]}
+              xpPerRun={detail.econ.xpPerHour * detail.recipe.time / 3600}
+              secondsPerRun={detail.recipe.time}
+              requiredLevel={detail.recipe.level}
+              materialCost={detail.econ.cost / Math.max(1, quantity)}
+              fixedFee={detail.econ.fee / Math.max(1, quantity)}
+              revenue={detail.econ.revenue / Math.max(1, quantity)}
+              profit={detail.econ.profit / Math.max(1, quantity)}
+              costOnly={detail.econ.costOnly}
+              materials={detail.econ.inputs.map((input) => ({
+                itemId: input.itemId,
+                name: input.item?.name ?? input.itemId,
+                category: input.item?.category,
+                qty: input.qty / Math.max(1, quantity),
+                unit: input.unit,
+              }))}
+              storage={profile.storage}
+            />
 
             <Card title="计算假设" subtitle="透明、可调整">
               <div className="flex flex-wrap items-center justify-between gap-2">

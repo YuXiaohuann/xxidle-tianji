@@ -573,7 +573,7 @@ function Shell() {
           <div className="mx-3 mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-gold/40 bg-gold/[0.08] px-3 py-2 text-[10px] leading-5" role="status">
             <AlertTriangle size={12} className="flex-none text-gold" />
             <span className="text-muted">
-              行情快照已过期：上次获取于 <b className="text-ink">{dateTime(marketCapturedAt)}</b>，已超过 5 分钟。当前计算已暂停使用过期坊市价；请手动打开一次游戏里的「坊市」，再点右上角「同步」获取最新行情。
+              行情快照已过期：上次获取于 <b className="text-ink">{dateTime(marketCapturedAt)}</b>，已超过 1 小时。当前计算已暂停使用过期坊市价；请手动打开一次游戏里的「坊市」，再点右上角「同步」获取最新行情。
             </span>
           </div>
         ) : null}

@@ -5,8 +5,8 @@
 
 当前基线（以 `src/version.ts` 和用户脚本头为准）：
 
-- 站点版本：`0.3.12`
-- 用户脚本版本：`0.8.40`
+- 站点版本：`0.3.15`
+- 用户脚本版本：`0.8.41`
 - 桥接协议：`1`
 
 ## 1. 先做这三件事
@@ -149,9 +149,10 @@ xxidle.com 游戏标签页
 - 计算入口在 `src/lib/calc.ts`（`marketUnitPrice`、`recipeEconomics`、`taskEconomics`），价格回退判断在 `src/lib/prices.ts`。改公式要在页面上体现口径和结果，不要只改其中一处。
 - 动态游戏数据：游戏页脚本 `ensureGameData()` 通过 GM_xmlhttpRequest 拉取 `https://xxidle.com/` HTML，取 `/assets/index-*.js` 与 `/assets/island-chores-*.js` 文件名生成指纹；用注入的 module script `import()` 当前 `island-chores` chunk，按字段结构（不是压缩后的导出变量名）识别 `items/works/farms/skills/xpTable/variantPrices`，写 GM `tianji-game-data-v1`。天机阁打开时 `checkSiteGameDataVersion()` 比对指纹；变化则删除 localStorage 旧缓存、清 GM 旧数据并写 `tianji-game-data-request` 请求游戏页重读；新数据经 GM_addValueChangeListener 写回 localStorage 并刷新页面。`src/data/runtimeGameData.ts` 必须在 App/seed 动态 import 前加载（见 `main.tsx`），`real.ts` 的构建函数接收 RawGameData；本地无数据才用 `game-data.json` 兜底。
 - 完整行情清理：脚本只在收到 `market_summary.full === true` 时置 `state.marketFull=true`，`buildPayload().market.full` 随快照传给站点；Zod 的 `marketSchema`/`normalizeMarket` 保留该标记。`useStore.importSnapshot` 仅在 `market.full===true` 时删除本次未出现、来源为 `import` 的旧价格（`custom` 手动价转成 manual 条目保留）；局部导入、旧脚本（无 full 标记）和手动价格不清理。`market.full` 是快照可选字段，不改变桥接协议版本。
-- 行情快照时间与新鲜度：脚本 `buildPayload().market.capturedAt` 取 `state.marketQuotesAt`（回退 `state.marketAt`），`at` 同步为捕获时间；站点 `marketSchema` / `normalizeMarket` 保留 `capturedAt`，`useStore.marketCapturedAt` 保存最近一次行情导入的捕获时间（旧数据在 version 10 迁移时从 `source==='import'` 的最新 `updatedAt` 推导）。TTL 为 5 分钟：`src/lib/prices.ts` 的 `isMarketSnapshotStale` / `effectiveMarketPrices` 让过期导入价不参与计算（保留手动价和自定义价），所有计算页面统一用 `useMarketPrices()` 取价，禁止再从 `useStore.prices` 直接取；Shell 顶部、侧栏、Overview、DataPage 显示快照时间并在过期时提示手动打开坊市后同步。脚本所有读取 `state.marketItems` 的业务路径必须走 `marketRowFor()`（默认只返回新鲜行情；`vaultMarketLine` 允许显示过期值但必须带提示）；`vaultUpdateBar` 也会显示过期/暂无行情提示。
+- 行情快照时间与新鲜度：脚本 `buildPayload().market.capturedAt` 取 `state.marketQuotesAt`（回退 `state.marketAt`），`at` 同步为捕获时间；站点 `marketSchema` / `normalizeMarket` 保留 `capturedAt`，`useStore.marketCapturedAt` 保存最近一次行情导入的捕获时间（旧数据在 version 10 迁移时从 `source==='import'` 的最新 `updatedAt` 推导）。TTL 为 1 小时：`src/lib/prices.ts` 的 `isMarketSnapshotStale` / `effectiveMarketPrices` 让过期导入价不参与计算（保留手动价和自定义价），所有计算页面统一用 `useMarketPrices()` 取价，禁止再从 `useStore.prices` 直接取；Shell 顶部、侧栏、Overview、DataPage 显示快照时间并在过期时提示手动打开坊市后同步。脚本所有读取 `state.marketItems` 的业务路径必须走 `marketRowFor()`（默认只返回新鲜行情；`vaultMarketLine` 允许显示过期值但必须带提示）；`vaultUpdateBar` 也会显示过期/暂无行情提示。
 - 装备类成品（`category === 'equip'` 且没有 `tool` 字段；**不含工具**）没有稳定成品价：`recipeEconomics` 返回 `costOnly: true`，产出价值与税费为 0，制作页只展示材料成本，不参与利润排行；坊市最佳产出路线会跳过 `costOnly` 配方。工具类（`item.tool` 存在）不在此规则内，仍按成品价格计算利润。不要再用装备类成品的旧价格记录计算利润。
 - 采集/种植的仓库往返、移速、工具强化、百艺加成等逻辑分散在 `src/pages/Gathering.tsx`、`src/lib/bonuses.ts`、`src/lib/sect.ts` 和脚本的 ETA 代码中；改一处要确认另一处期望一致。
+- 升级与备料计算：`src/lib/upgradePlan.ts` 的 `estimateUpgrade()` 用 `profile.skillXp[skill]`（缺失时回退 `xpForLevel(level)`）计算到目标等级还需的累计经验，再按当前每次经验（采集取 `econ.xpPerRun`，制作取已含巧工/百艺堂加成的 `econ.xpPerHour * recipe.time / 3600`）向上取整得到次数；时间按采集 `econ.cycleTime`（含仓库往返）或制作 `recipe.time` 乘以次数。备料按配方 `econ.inputs` 的实际物品 ID 精确匹配 `profile.storage`（仓库；`inventory`/`carried` 不是仓库），缺料 `max(0, 需求 - 库存)`，购买成本按材料取价口径的 `unit` 计算；库存只减少购买份数，总成本仍按当前价计入全部材料。采集任务不消耗原料，显示无需备料。`src/components/UpgradePlanCard.tsx` 在采集/制作右栏用默认收起的 `<details>` 展示（按技能 `key` 切换时重置目标），输入目标等级后显示次数、预计耗时、仓库/缺料/购买成本、总成本、税后收益和净利润；`costOnly` 的装备配方只显示成本，收益显示「成品不估价」。
 - 仓库排序、总价、商人更优提醒、物品悬浮窗市场价的实现都在用户脚本的仓库分区：排序按**总价**（单价 × 数量），按买方最高价时用净价（买方最高价 × (1 − 税率)）与商人价比较；悬浮窗优先定位可见的原生 `.item-popup.item-tooltip:not(.tianji-worn-tooltip)`：有「商人收购 + 灵石」行时插在该行之后；没有这行的物品（如 ape_core / 赤岩妖核，商人不收）追加到 `.item-card-foot` 或 `.item-summary.item-card` 底部，不能因找不到商人价行而整段不显示。税率取捕获到的 `marketTaxPercent`，缺失时回落 5。改 DOM 选择器时用真实仓库结构回归。
 
 ### 7.4 持久化
@@ -174,6 +175,7 @@ xxidle.com 游戏标签页
 | `src/lib/catalog.ts` | 物品目录与品质 alias、商人兜底价 |
 | `src/lib/items.ts` | 品质常量、`_q_` 解析、品质名称 |
 | `src/lib/calc.ts` | 配方/采集经济计算 |
+| `src/lib/upgradePlan.ts` | 目标等级升级次数、备料缺料与购买成本、耗时格式化 |
 | `src/lib/prices.ts` | 价格基础与回退判断、7 日成交可靠性 |
 | `src/lib/importer.ts` | 导入 JSON 的 Zod schema 与规范化 |
 | `src/lib/skills.ts` | 经验表、经验↔等级换算 |
@@ -181,6 +183,7 @@ xxidle.com 游戏标签页
 | `src/store/useStore.ts` | 持久化状态、导入/market 合并、迁移 |
 | `src/pages/*` | 各计算/展示页 |
 | `src/components/*` | 通用 UI、导入弹窗、Toast、错误边界 |
+| `src/components/UpgradePlanCard.tsx` | 采集/制作右栏默认收起的升级与备料估算面板 |
 | `public/xxidle-tianji.user.js` | 游戏捕获 + 站点桥 + 游戏内注入 UI（唯一脚本源码） |
 | `public/item-prices.json` | 用户脚本可远程刷新的旧商人价表（仅动态数据不可用时的 fallback） |
 | `scripts/validate-data.mjs` | 数据与版本一致性校验（无业务单测） |
@@ -230,7 +233,7 @@ xxidle.com 游戏标签页
 - 真实结构：`.warehouse-window.vault-window`、`.vault-body`、`.vault-shelf`、`.vault-shelf-head`、`.vault-shelf-row.is-grid`、`button.vault-item[data-item-id]`（含 `data-item-quality`、`aria-label="… × N"`）。
 - 排序通过 `style.order` 控制每个分类内的槽位；不要重排整个 DOM 导致游戏事件或选中态失效。
 - 商人价优先取 `dynamicGameMerchant`（游戏导出的 `variantPrices`/`items`），旧 `VAULT_ITEM_PRICES` 只在无动态数据时兜底；悬浮窗市场价和商人比较依赖 `state.marketItems` 与税率。没有行情时显示「暂无行情」并提示手动打开坊市，不得显示 0 元行情。刷新页面后 `restoreCachedMarketQuotes()` 从 GM 快照恢复上次 `state.marketItems` 作为缓存（不恢复 `marketFull`，并标注缓存时间），新行情到达后自动覆盖。
-- 行情缓存与手动刷新：`state.marketQuotesAt` 只在真正的 `market_summary` / `market_depth` / `market_result` 消息更新，不能用含义更宽的 `marketAt` 判断行情年龄。游戏页刷新后由 `restoreCachedMarketQuotes()` 从 GM 快照恢复上次 `state.marketItems`，恢复 `marketAt` / `marketQuotesAt` / `marketCachedAt`，但不恢复 `marketFull`（旧缓存不能参与完整行情清理）。`vaultMarketLine()` / `marketManualHint()` 在无行情、来自缓存或超过 `MARKET_QUOTES_TTL_MS=5min` 时附上「请手动打开一次坊市」提示。天机阁刷新请求只通过 `.tianji-market-refresh-toast` 提示用户手动打开坊市，首次 poll 只把旧请求记为 lastRefreshRequest 基线，避免刷新游戏页时重复提示；脚本不得自动点击、关闭或恢复游戏面板。调试读 `window.__TIANJI__.marketCache`（含 marketQuotesAt/marketCachedAt/stale/cachedOnly/itemCount）。测试至少覆盖：刷新后缓存恢复、缓存/过期提示、商人不收的物品（ape_core）仍显示市场行、缺失或过期行情只提示不点击、用户手动打开坊市后新行情自动覆盖缓存。收获记录坊市对比／实际利润展示已于 0.8.36 本地回滚，不再注入 `.activity-record`、不再轮询 `activityMarketTick`，也不再有 `activityMarket` 调试接口。
+- 行情缓存与手动刷新：`state.marketQuotesAt` 只在真正的 `market_summary` / `market_depth` / `market_result` 消息更新，不能用含义更宽的 `marketAt` 判断行情年龄。游戏页刷新后由 `restoreCachedMarketQuotes()` 从 GM 快照恢复上次 `state.marketItems`，恢复 `marketAt` / `marketQuotesAt` / `marketCachedAt`，但不恢复 `marketFull`（旧缓存不能参与完整行情清理）。`vaultMarketLine()` / `marketManualHint()` 在无行情、来自缓存或超过 `MARKET_QUOTES_TTL_MS=1h` 时附上「请手动打开一次坊市」提示。天机阁刷新请求只通过 `.tianji-market-refresh-toast` 提示用户手动打开坊市，首次 poll 只把旧请求记为 lastRefreshRequest 基线，避免刷新游戏页时重复提示；脚本不得自动点击、关闭或恢复游戏面板。调试读 `window.__TIANJI__.marketCache`（含 marketQuotesAt/marketCachedAt/stale/cachedOnly/itemCount）。测试至少覆盖：刷新后缓存恢复、缓存/过期提示、商人不收的物品（ape_core）仍显示市场行、缺失或过期行情只提示不点击、用户手动打开坊市后新行情自动覆盖缓存。收获记录坊市对比／实际利润展示已于 0.8.36 本地回滚，不再注入 `.activity-record`、不再轮询 `activityMarketTick`，也不再有 `activityMarket` 调试接口。
 - 修改后到真实仓库悬停/切换排序按钮验证；必要时更新 `preview/warehouse-sort.png` 等截图。
 - 仓库装备旁的附加浮窗只渲染「佩戴中装备」，必须复用游戏原生 `.game.item-overlay-theme .panel.item-popup.item-tooltip` 外壳与 `.item-summary.item-card` / `.item-card-stats` / `.gear-affix-list` / `.item-card-upkeep` / `.item-card-foot` 等类名，样式自动跟随游戏版本；不要恢复自定义对比表、差值列或词条增减标记。外层 `.game.item-overlay-theme.tianji-worn-layer` 与内层 `.panel.item-popup.item-tooltip.tianji-worn-tooltip` 必须保持父子两层，合并到同一节点会被 `.game` 的高度规则撑到整屏；内层必须还原为内容自适应高度。只有悬停 `.warehouse-window` 内带 `gear` 定义的物品、原生 `.item-popup.item-tooltip:not(.tianji-worn-tooltip)` 存在且 `save.battleEquipment[slot]` 可解析时才显示；该部位未装备时隐藏。`vaultTooltipTick` 扫描原生「商人收购」文本时必须排除 `.tianji-worn-tooltip`，避免市场行注入到副本。浮窗定位还要避让 `#tianji-host` 阴影根里可见的 `#open-site` 按钮（`z-index: 2147483647`），否则悬停右侧武器时附窗数值会被按钮盖住。物品串要按客户端格式解析品质/五行后缀、`~d` 耐久、`~e` 强化和 `i` 实例 ID；词条来自 `save.gearInstances[instanceId]`。`GEAR_ITEM_DATA`（含名称、说明、售价、掉落等阶等）、`GEAR_AFFIX_DEFS`、`GEAR_EFFECT_DEFS`、`GEAR_SET_DEFS` 是脚本内嵌数据，游戏更新装备、词条、特效或套装时要同步；品质白字倍率 `GEAR_QUALITY_STAT_MULTIPLIER`、强化每级 `GEAR_ENHANCE_PER_LEVEL` 与评分公式也以客户端当前实现为准：评分底分使用品质索引（`GEAR_QUALITY_ORDER`，普通0~传说4，公式 `(索引+1)*100`），**不要使用 `GEAR_ITEM_DATA` 的 `tier`**；那是装备等阶/掉落地阶，误用它会把非传说装备评分算高。首领遗宝等未渲染的原生字段不影响浮窗样式，改动展示内容时同步 README。
 - 坊市「逛市」列表：React 渲染 `.market-window .exchange-results > .exchange-columns + .exchange-row.market-product`；行内前两个 `.exchange-pill` 分别为买入价、卖出价，无报价（无买单/无卖单）时没有 `.exchange-price`。`marketSortTick` 每 300ms 给两个价格列头补 `button.tianji-market-sort-arrow`（↑升序/↓降序，高亮当前方向，再点恢复默认），只给 `.exchange-results` 临时加 `.tianji-market-sorted`（纵向 flex + 子项 `flex:0 0 auto`，保持原生 44px 行高）并写行内 `style.order`，绝不能移动 React 管理的 DOM 节点；列表重绘后需自动补回箭头、排序和丹药后缀。回灵丹/回春丹（含品质、劣丹）的恢复量在 `MARKET_PILL_RESTORE`（16 个基础物品）；增加修为的聚气丹、养元丹、凝元丹、养婴丹（含劣丹与品质变体，共 40 个）单颗修为在 `MARKET_CULTIVATION_PILL_BASE`（8 个基础物品；注意劣丹的修为不折半）。两类共用 `MARKET_PILL_QUALITY_MULTIPLIER`（普通1/罕见1.2/稀有1.5/史诗2/传说3）。后缀用 `strong[data-tianji-market-cp]::after` 展示，只按当前可见**买入价** ÷ 单颗收益计算（灵石/点气血、灵力或修为），无买入价不显示。改市场 DOM 选择器、收益表或倍率时要同步真实页面回归。

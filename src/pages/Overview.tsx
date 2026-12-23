@@ -413,7 +413,7 @@ export function Overview() {
               <div className="flex items-center justify-between"><span className="text-muted">上次导入</span><span>{lastImport ? dateTime(lastImport.at) : '—'}</span></div>
             </div>
             <div className="mt-3 rounded-lg border border-gold/20 bg-gold/[0.05] p-2.5 text-[10px] leading-4 text-muted">
-              <span className="text-gold">提示：</span>行情来自你主动导入的坊市快照，不是全服实时行情。快照超过 5 分钟未更新时，会暂停使用过期坊市价并提醒你手动打开坊市。
+              <span className="text-gold">提示：</span>行情来自你主动导入的坊市快照，不是全服实时行情。快照超过 1 小时未更新时，会暂停使用过期坊市价并提醒你手动打开坊市。
             </div>
           </Card>
         </div>

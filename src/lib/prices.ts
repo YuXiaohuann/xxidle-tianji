@@ -1,7 +1,7 @@
 import type { PriceBasis, PriceMode, PricePoint } from '../types';
 
 /** 坊市快照超过这个时间就不再当成当前行情使用。 */
-export const MARKET_SNAPSHOT_TTL_MS = 5 * 60 * 1000;
+export const MARKET_SNAPSHOT_TTL_MS = 60 * 60 * 1000;
 
 export function marketSnapshotAgeMs(capturedAt: number | null | undefined, now = Date.now()): number | null {
   const at = Number(capturedAt) || 0;
