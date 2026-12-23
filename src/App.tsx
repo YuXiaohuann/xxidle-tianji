@@ -345,6 +345,38 @@ function Shell() {
     return () => window.removeEventListener('message', handler);
   }, [pushToast]);
 
+  useEffect(() => {
+    const handler = (event: Event) => {
+      let detail: { snapshot?: unknown; at?: number | null } | null = null;
+      try {
+        detail = JSON.parse((event as CustomEvent<string>).detail);
+      } catch {
+        return;
+      }
+      if (!detail || detail.snapshot == null) return;
+      try {
+        const payload = parseSnapshot(detail.snapshot);
+        const importId = typeof payload.meta?.importId === 'string' ? payload.meta.importId : '';
+        if (importId && seenImportIds.has(importId)) return;
+        const result = useStore.getState().importSnapshot(payload);
+        if (importId) seenImportIds.add(importId);
+        pushToast({
+          kind: 'success',
+          title: '已从游戏推送最新行情',
+          message: `${result.profileName}${result.marketCount ? ` · ${result.marketCount} 条行情` : ''}${result.snapshotAdded ? ' · 已记录价格快照' : ''}`,
+        });
+      } catch (error) {
+        pushToast({
+          kind: 'error',
+          title: '推送行情导入失败',
+          message: error instanceof Error ? error.message : '导入失败',
+        });
+      }
+    };
+    document.addEventListener('tianji-market-push', handler);
+    return () => document.removeEventListener('tianji-market-push', handler);
+  }, [pushToast]);
+
   const activeProfile = useMemo(
     () => profiles.find((p) => p.id === activeProfileId) ?? profiles[0],
     [profiles, activeProfileId],

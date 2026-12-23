@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.43
+// @version      0.8.44
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），自动读取游戏物品/商人价/配方等静态数据，支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、收获记录坊市对比与利润（打开时按需刷新行情）、队伍近1小时战斗统计、舆图队友坐标与队友离线提醒、天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -32,11 +32,12 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.43';
+  const SCRIPT_VERSION = '0.8.44';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const GAME_DATA_KEY = 'tianji-game-data-v1';
   const GAME_DATA_REQUEST_KEY = 'tianji-game-data-request';
+  const MARKET_PUSH_KEY = 'tianji-market-push-v1';
   const GAME_HTML_URL = 'https://xxidle.com/';
   const gmGet = typeof GM_getValue === 'function' ? GM_getValue : null;
   const gmSet = typeof GM_setValue === 'function' ? GM_setValue : null;
@@ -207,6 +208,14 @@
       }
       document.dispatchEvent(new CustomEvent('tianji-sync-response', { detail: JSON.stringify(reply) }));
     });
+    if (gmWatch) {
+      gmWatch(MARKET_PUSH_KEY, (_name, _oldValue, newValue, remote) => {
+        if (!remote || !newValue || typeof newValue !== 'object' || !newValue.payload) return;
+        document.dispatchEvent(new CustomEvent('tianji-market-push', {
+          detail: JSON.stringify({ snapshot: newValue.payload, at: newValue.at || null }),
+        }));
+      });
+    }
     initSiteGameDataSync();
   }
 
@@ -989,11 +998,21 @@
     if (['welcome', 'game', 'game_patch', 'sect_state', 'market_summary', 'market_depth', 'market_result'].includes(data.t)) {
       scheduleSnapshotSave();
     }
+    if (data.t === 'market_summary' && data.full === true) {
+      marketPushArmed = true;
+      scheduleMarketPush();
+    } else if (marketPushArmed && (data.t === 'market_summary' || data.t === 'market_depth' || data.t === 'market_result')) {
+      scheduleMarketPush();
+    }
   }
 
   let snapshotTimer = 0;
   let snapshotSaving = false;
   let snapshotDirty = false;
+  let siteTab = null;
+  let marketPushTimer = 0;
+  let marketPushBusy = false;
+  let marketPushArmed = false;
   function scheduleSnapshotSave() {
     if (!gmSet || snapshotTimer) return;
     snapshotTimer = window.setTimeout(() => {
@@ -1002,23 +1021,61 @@
     }, 180);
   }
   async function saveSnapshot() {
-    if (!gmSet) return;
+    if (!gmSet) return null;
     if (snapshotSaving) {
       snapshotDirty = true;
-      return;
+      return null;
     }
     snapshotSaving = true;
     try {
       const payload = buildPayload();
       await gmSet(SNAPSHOT_KEY, { at: Date.now(), payload });
+      return payload;
     } catch (error) {
       // GM 存储不可用时，游戏内推送仍然可用。
+      return null;
     } finally {
       snapshotSaving = false;
       if (snapshotDirty) {
         snapshotDirty = false;
         scheduleSnapshotSave();
       }
+    }
+  }
+  function scheduleMarketPush() {
+    window.clearTimeout(marketPushTimer);
+    marketPushTimer = window.setTimeout(() => {
+      marketPushTimer = 0;
+      marketPushArmed = false;
+      if (!gmSet && !siteTab) return;
+      void pushMarketSnapshot();
+    }, 900);
+  }
+  async function pushMarketSnapshot() {
+    if (marketPushBusy) {
+      scheduleMarketPush();
+      return;
+    }
+    marketPushBusy = true;
+    try {
+      while (snapshotSaving) await new Promise((resolve) => window.setTimeout(resolve, 25));
+      const payload = await saveSnapshot() || buildPayload();
+      if (!payload || !payload.market || !payload.market.capturedAt) return;
+      if (gmSet) {
+        try {
+          await gmSet(MARKET_PUSH_KEY, { at: Date.now(), payload });
+        } catch (error) { /* 站点未打开或 GM 写入失败时仍可尝试 postMessage */ }
+      }
+      if (siteTab) {
+        try {
+          if (siteTab.closed) siteTab = null;
+          else siteTab.postMessage({ type: 'XXIDLE_TIANJI_SNAPSHOT', payload }, new URL(getSiteUrl()).origin);
+        } catch (error) {
+          siteTab = null;
+        }
+      }
+    } finally {
+      marketPushBusy = false;
     }
   }
 
@@ -1610,7 +1667,10 @@
       return;
     }
     const opened = window.open(getSiteUrl(), '_blank');
-    if (opened) opened.opener = null;
+    if (opened) {
+      siteTab = opened;
+      opened.opener = null;
+    }
   });
 
   // 百艺道图是普通 DOM。打开并选中工作后，从可见文本读取面板已经算好的加成；
