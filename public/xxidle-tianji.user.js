@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.35
+// @version      0.8.36
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），自动读取游戏物品/商人价/配方等静态数据，支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、收获记录坊市对比与利润（打开时按需刷新行情）、队伍近1小时战斗统计、舆图队友坐标与队友离线提醒、天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -32,7 +32,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.35';
+  const SCRIPT_VERSION = '0.8.36';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const GAME_DATA_KEY = 'tianji-game-data-v1';
@@ -3213,8 +3213,6 @@ const GEAR_SET_DEFS = {
       '.market-window .exchange-name strong[data-tianji-market-cp]::after{content:attr(data-tianji-market-cp);display:inline;margin-left:4px;color:var(--accent,#d6b06b);font-size:10px;font-weight:500;line-height:1.2;white-space:nowrap;letter-spacing:0}',
       '.market-window .exchange-results.tianji-market-sorted{display:flex!important;flex-direction:column}',
       '.market-window .exchange-results.tianji-market-sorted > .exchange-columns,.market-window .exchange-results.tianji-market-sorted > .exchange-row.market-product{flex:0 0 auto}',
-      '.activity-detail .tianji-activity-market{color:#f3d28e}',
-      '.activity-value .tianji-activity-profit b.is-loss{color:#ff9b8c}',
       '.party-hud > .tianji-party-history{margin:6px 8px 2px;padding:6px 0 3px;border-top:1px solid var(--line,#61452e);color:var(--muted,#a89880);font-size:10px;line-height:1.35}',
       '.tianji-party-history .tianji-party-history-head{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-bottom:2px;color:var(--gold,#e6c06e);font-weight:600}',
       '.tianji-party-history .tianji-party-history-head small{color:var(--muted,#a89880);font-size:9px;font-weight:400}',
@@ -3609,230 +3607,6 @@ const GEAR_SET_DEFS = {
     vaultLoadPrices();
     vaultEnsureBar(win);
     if (vaultSortMode !== 'none') vaultApplySort();
-  }
-
-  // ── 收获记录：坊市对比与利润 ─────────────────────────────────
-  // 只读取已捕获的坊市买方最高价和存档里的活动记录，不改写原生统计。
-  // 产出按坊市卖出价（买方最高出价）与商人收购价的较高者；
-  // 消耗按坊市买入最低价（卖方最低要价），没有买入报价才回落商人价。
-  // 利润再扣消耗、工钱与修理。
-  // 原生 k9 用的商人收购价（与 2026-12-22 客户端商人价表一致）：
-  // 单位是基础物品单价；同种物品的品质变体不增加商人价。游戏调价时需同步此表。
-  const ACTIVITY_MERCHANT_PRICES = {"abyss_scale":428,"ancient_beast_bone":5,"ancient_beast_hide":5,"ancient_beast_meat":5,"ancient_bone_charm":130,"ancient_crown":1455,"ancient_hide_boots":171,"ancient_pool_sashimi":247,"ancient_sandalwood":19,"ancient_sturgeon":380,"ancientbone_inkscale_stew":48,"ape_core":0,"appraisal_talisman":29,"azure_crane_feather":8,"bamboo":9,"bamboo_lantern":145,"bamboo_spirit_staff":87,"beast_bone":1,"beast_bone_charm":17,"beast_hide":1,"beast_hide_boots":19,"beast_meat":1,"beggars_chicken":11,"beiling_core":0,"beiling_fan":751,"beiling_seal":798,"beiling_staff":798,"beiling_sword":893,"beiling_whisk":751,"birch_log":5,"birch_spirit_staff":45,"blink_talisman":30,"bone_crucian_broth":6,"boss_pass_1":57,"boss_pass_2":95,"boss_pass_3":143,"boss_pass_4":190,"boss_shard":14,"braised_moon_catfish":57,"bran_bait":1,"bronze_axe":26,"bronze_crown":26,"bronze_greaves":24,"bronze_guard":31,"bronze_ingot":10,"bronze_lamp":57,"bronze_pickaxe":24,"bronze_rod":26,"bronze_salve":17,"bronze_sickle":26,"bronze_spell_sword":34,"camel_meat":3,"camel_milk":3,"camel_mushroom_broth":61,"cangyuan_core":0,"cangyuan_fan":2166,"cangyuan_seal":2299,"cangyuan_staff":2299,"cangyuan_sword":2565,"cangyuan_whisk":2166,"card_voucher_basic":0,"carp_whisk":49,"cave_crystal":380,"charcoal_jade_eel":67,"chicken_egg":1,"chicken_meat":1,"chuxuan_core":0,"chuxuan_fan":257,"chuxuan_seal":285,"chuxuan_staff":285,"chuxuan_sword":333,"chuxuan_whisk":257,"cinder_wyvern_scale":8,"cinnabar":11,"cloud_beast_bone":8,"cloud_beast_hide":8,"cloud_beast_meat":8,"cloud_bone_charm":293,"cloud_fan":49,"cloud_fish_lotus_soup":114,"cloud_flower":5,"cloud_flower_planter":86,"cloud_flower_seed":10,"cloud_hard_meat_soup":14,"cloud_hide_boots":380,"cloud_leopard_claw":8,"cloud_scale_fish":43,"cloud_scale_whisk":456,"cloud_silk":14,"cloud_thunder_horn":428,"cloud_trout_congee":30,"cloudbone_cloudscale_stew":90,"copper_ore":2,"copper_seal":22,"cow_meat":2,"cow_milk":2,"creek_barbel":5,"crimson_ape_pendant":264,"crimson_fur":57,"crispy_white_minnow":11,"crucian":2,"crucian_whisk":22,"dark_crystal_sand":60,"dark_turtle_shell":8,"darkiron_axe":78,"darkiron_cauldron":243,"darkiron_crown":103,"darkiron_greaves":105,"darkiron_guard":134,"darkiron_ingot":30,"darkiron_ore":9,"darkiron_pickaxe":78,"darkiron_rod":78,"darkiron_salve":59,"darkiron_seal":102,"darkiron_sickle":78,"darkiron_spell_sword":135,"deer_meat":5,"deer_milk":5,"dragon_carp":1283,"dragon_fish_whisk":998,"dragon_rise_feast":417,"earth_essence":11,"earth_talisman":7,"essence_pill":26,"essence_pill_degraded":12,"fire_essence":11,"fire_talisman":7,"fish_fry":1,"flame_dragon_core":0,"flame_dragon_crown":2394,"flame_dragon_greaves":2328,"flame_dragon_scale":428,"flame_phoenix_boots":4845,"flame_phoenix_crown":5729,"flame_phoenix_heart":0,"flame_phoenix_plume":713,"flood_barb":5,"fog_catfish":19,"fog_catfish_pot":95,"fortune_incense":0,"foundation_health_pill":31,"foundation_health_pill_degraded":16,"foundation_pill":380,"frost_ape_marrow":8,"frost_dragonfish":380,"frost_pearl":285,"frost_soul_boots":1327,"frost_talisman":59,"fusang_boots":2204,"fusang_guard":2641,"fusang_heart":0,"fusang_twig":428,"geng_gold_axe":405,"geng_gold_chimes":821,"geng_gold_crown":485,"geng_gold_greaves":475,"geng_gold_guard":715,"geng_gold_ingot":162,"geng_gold_ore":43,"geng_gold_pickaxe":405,"geng_gold_rod":405,"geng_gold_salve":274,"geng_gold_sand":190,"geng_gold_seal":456,"geng_gold_sickle":405,"geng_gold_spell_sword":634,"ginseng_ancient_meat_stew":32,"ginseng_fan":209,"ginseng_inkscale_soup":52,"ginseng_silk":57,"golden_core_health_pill":69,"golden_core_health_pill_degraded":35,"golden_core_mana_pill":67,"golden_core_mana_pill_degraded":33,"golden_core_pill":1140,"golden_peng_boots":4513,"golden_peng_crown":5320,"golden_peng_heart":0,"golden_peng_plume":665,"golden_plume":143,"golden_toad":124,"golden_toad_feast":162,"goose_egg":2,"goose_meat":2,"grass_braised_meat":6,"grass_carp_congee":17,"grass_fan":22,"grass_silk":6,"green_shrimp":2,"greens_beef_broth":34,"grilled_crucian":6,"hand_pulled_mutton":11,"hard_beast_bone":2,"hard_beast_hide":2,"hard_beast_meat":2,"hard_bone_charm":34,"hard_hide_boots":43,"hardbone_carp_soup":17,"health_pill":10,"health_pill_degraded":5,"heartwood_marrow":285,"heartwood_pendant":1384,"hidden_jiao":380,"holly_cap_token":0,"ice_lord_crystal":618,"ice_lord_greaves":4940,"ice_lord_guard":5510,"ice_lord_heart":0,"ice_lord_pendant":4750,"imp_king_cloak":1522,"imp_king_soul":0,"inkscale_fish":19,"inkscale_whisk":209,"inscription_remnant":0,"iron_axe":41,"iron_censer":114,"iron_crown":50,"iron_greaves":52,"iron_guard":63,"iron_ingot":14,"iron_ore":5,"iron_pickaxe":38,"iron_rod":41,"iron_salve":29,"iron_seal":49,"iron_sickle":41,"iron_spell_sword":66,"jade_bag":0,"jade_eel":9,"jade_fang":48,"jade_python_boots":188,"jade_python_crown":219,"jade_slip_shard":8,"jianmu_king_boots":4180,"jianmu_king_crown":4940,"jianmu_king_heart":0,"jianmu_king_pith":618,"jianmu_staff":836,"jianmu_wood":90,"jiao_dragon_broth":247,"jiao_pearl":0,"jiao_scale_guard":2546,"jindan_advancement_pill":220,"jindan_advancement_pill_degraded":110,"jiuxiao_core":0,"jiuxiao_fan":2147,"jiuxiao_seal":2280,"jiuxiao_staff":2280,"jiuxiao_sword":2546,"jiuxiao_whisk":2147,"koi_scale_broth":162,"kun_fry":1283,"kunpeng_feast":417,"kunyue_core":0,"kunyue_guard":2565,"kunyue_pendant":2223,"kunyue_slab":428,"lenok":19,"light_step_dish_1":25,"light_step_dish_2":109,"lingzhi_fan":998,"lingzhi_silk":271,"lixu_core":0,"lixu_fan":4845,"lixu_seal":5178,"lixu_staff":5178,"lixu_sword":5947,"lixu_whisk":4845,"loach_in_mushroom":105,"lotus_cloud_meat_soup":67,"lotus_cloudscale_congee":166,"lotus_salmon_congee":333,"lotus_silk":128,"lotus_snowcock_stew":333,"magma_crystal":285,"magma_greaves":1415,"mana_pill":10,"mana_pill_degraded":5,"mandarin_fish":5,"manure":1,"marrow_pill":2375,"meat_bait":0,"meridian_pill":285,"metal_essence":11,"metal_talisman":7,"moon_catfish":9,"moon_koi":124,"mossback_turtle":171,"mudskipper":9,"nascent_essence":0,"nascent_soul_pill":1349,"nineleaf_ginseng":19,"nineleaf_ginseng_seed":29,"ningyuan_pill":88,"ningyuan_pill_degraded":45,"paddy_eel":9,"peach_jellyfish":95,"pest_powder":43,"pest_talisman":59,"pheasant_egg":5,"pheasant_egg_custard":65,"pheasant_meat":5,"pill_residue":4,"pine_log":2,"plum_prize_case":0,"plume_boots":543,"plume_crown":672,"pool_turtle":19,"potted_pine":27,"primal_beast_bone":11,"primal_beast_hide":11,"primal_beast_meat":11,"primal_bone_charm":646,"primal_hide_boots":836,"purple_gold_axe":155,"purple_gold_crane":365,"purple_gold_crown":201,"purple_gold_greaves":214,"purple_gold_guard":268,"purple_gold_ingot":61,"purple_gold_ore":19,"purple_gold_pickaxe":155,"purple_gold_rod":155,"purple_gold_salve":124,"purple_gold_sand":105,"purple_gold_seal":209,"purple_gold_sickle":155,"purple_gold_spell_sword":259,"python_core":0,"qi_advancement_pill":19,"qi_advancement_pill_degraded":10,"qi_nurture_broth":81,"qi_nurture_congee":40,"qi_nurture_custard":21,"qi_pill":10,"qi_pill_degraded":5,"qiankun_pouch_1":110,"qiankun_pouch_2":203,"qiankun_pouch_3":325,"qiankun_pouch_4":654,"qiankun_pouch_5":1389,"qiankun_pouch_6":2844,"qilin_horn_crown":2358,"quench_sand":27,"quick_fertilizer":3,"rain_perch":5,"rain_talisman":59,"realm_pass_beiling":190,"realm_shard":19,"red_reishi":9,"red_reishi_health_pill":50,"red_reishi_health_pill_degraded":26,"red_reishi_mana_pill":50,"red_reishi_mana_pill_degraded":26,"red_reishi_spore":14,"redfin_chub":5,"reed_bream":9,"reishi_fan":102,"reishi_inkscale_congee":49,"reishi_silk":26,"reishi_spirit_meat_pot":22,"reishi_trout_soup":33,"return_talisman":11,"rich_fertilizer":11,"roast_goose":29,"roc_heart":0,"rock_catfish":19,"salt_pepper_shrimp":11,"sandalwood_desk":361,"sandalwood_spirit_staff":167,"seared_venison":95,"sect_token":285,"shanjun_claw":43,"shanjun_core":0,"shanjun_greaves":186,"shanjun_guard":207,"sheep_meat":1,"sheep_milk":1,"shrimp_bait":1,"silk_screen":133,"silkie_egg":3,"silkie_meat":3,"silkie_mushroom_stew":44,"silver_trout":9,"skybreak_roc_talon":8,"snakehead":9,"snow_lotus":43,"snow_lotus_fan":456,"snow_lotus_seed":71,"snow_lotus_vat":513,"snow_newt":43,"snow_newt_broth":228,"snow_salmon":43,"snowcock_egg":8,"snowcock_meat":8,"solstice_box":0,"solstice_dumpling":1,"solstice_grand_box":0,"solstice_paid_box":0,"solstice_petal":0,"solstice_scroll":0,"solstice_tangyuan":1,"sour_soup_catfish":34,"spirit_beast_bone":3,"spirit_beast_hide":3,"spirit_beast_meat":3,"spirit_bone_charm":68,"spirit_carp":5,"spirit_carp_soup":20,"spirit_gathering_pill":29,"spirit_gathering_pill_degraded":15,"spirit_grain":2,"spirit_grain_seed":6,"spirit_grass":2,"spirit_grass_seed":5,"spirit_greens":7,"spirit_greens_seed":13,"spirit_hide_boots":86,"spirit_mushroom":15,"spirit_mushroom_spore":24,"spiritbone_trout_stew":29,"squirrel_mandarin_fish":40,"star_lock_talisman":0,"steamed_rain_perch":34,"steel_sand":37,"stele_core":0,"stele_greaves":788,"stele_guard":895,"stele_pendant":600,"stele_shard":143,"stone_ancestor_greaves":5339,"stone_ancestor_guard":5947,"stone_ancestor_heart":0,"stone_ancestor_marrow":665,"stone_ancestor_pendant":5130,"stone_crab":5,"stone_ram_horn":8,"stump_stool":23,"swift_talisman_1":19,"swift_talisman_2":38,"sword_whetstone":95,"taimen":19,"taixu_jiao_greaves":5729,"taixu_jiao_guard":6394,"taixu_jiao_heart":0,"taixu_jiao_pendant":5510,"taixu_jiao_scale":713,"taixu_lingzhi":90,"taixu_primal_meat_soup":133,"talisman_paper":2,"thaw_icefish":19,"thunder_eel":43,"thunder_hawk_plume":8,"thunder_qilin_pendant":2174,"thunder_qilin_soul":0,"thunder_ward_bead":1866,"thunder_wood_staff":380,"thunderfire_eel":181,"thunderstruck_wood":43,"tide_step_boots":2261,"tin_ore":3,"toad_fire_pellet":0,"toadscale_guard":1522,"trout_whisk":102,"turtle_and_chicken":99,"unid_boss_ape":105,"unid_boss_flame_dragon":551,"unid_boss_flame_phoenix":855,"unid_boss_fusang":494,"unid_boss_golden_peng":798,"unid_boss_heartwood":266,"unid_boss_ice_lord":741,"unid_boss_impking":266,"unid_boss_jianmu_king":741,"unid_boss_jiao":551,"unid_boss_kunyue":551,"unid_boss_python":52,"unid_boss_qilin":494,"unid_boss_roc":228,"unid_boss_shanjun":52,"unid_boss_stele":228,"unid_boss_stone_ancestor":798,"unid_boss_taixu_jiao":855,"unid_boss_toad":266,"unid_gear_0":14,"unid_gear_1":33,"unid_gear_2":76,"unid_gear_3":171,"unid_gear_4":380,"unid_gear_5":855,"vine_serpent_gall":8,"ward_talisman":0,"water_essence":11,"water_talisman":7,"white_minnow":2,"wood_charm":15,"wood_essence":11,"wood_loach":19,"wood_spirit_heart":0,"wood_spirit_staff":18,"wood_talisman":7,"xianyue_core":0,"xianyue_fan":4513,"xianyue_seal":4826,"xianyue_staff":4826,"xianyue_sword":5539,"xianyue_whisk":4513,"xuan_beast_core":0,"xuan_beast_fan":1378,"xuan_beast_seal":1425,"xuan_beast_staff":1425,"xuan_beast_sword":1520,"xuan_beast_whisk":1378,"xuan_technique_page":0,"xuanjian_core":0,"xuanjian_fan":4180,"xuanjian_seal":4465,"xuanjian_staff":4465,"xuanjian_sword":5130,"xuanjian_whisk":4180,"xuanming_axe":865,"xuanming_crown":1064,"xuanming_dragon_fish":90,"xuanming_greaves":1045,"xuanming_guard":1568,"xuanming_ingot":347,"xuanming_ore":90,"xuanming_pickaxe":865,"xuanming_rod":865,"xuanming_salve":581,"xuanming_sand":399,"xuanming_seal":998,"xuanming_sickle":865,"xuanming_spell_sword":1387,"yak_hotpot":133,"yak_meat":8,"yak_milk":8,"yangying_pill":199,"yangying_pill_degraded":100,"yellow_catfish":5,"yuanying_advancement_pill":496,"yuanying_advancement_pill_degraded":248,"yunlei_greaves":2328,"zhuji_advancement_pill":57,"zhuji_advancement_pill_degraded":29};
-
-  const ACTIVITY_PROFIT_TITLE = '实际利润 = 实收灵石 + 产物实际金额 − 消耗实际金额 − 工钱与修理。'
-    + '产出每项取坊市卖出价（买方最高出价）与商人收购价的较高者，无卖出价或卖出价不更高时使用商人价；'
-    + '消耗每项取坊市买入最低价（卖方最低要价），没有买入报价时使用商人价。'
-    + '坊市价未扣出售税费，估值并非到账灵石。';
-
-  function activityRound(value) {
-    const number = Number(value);
-    if (!Number.isFinite(number)) return 0;
-    const rounded = Math.round(number * 100) / 100;
-    return rounded === 0 ? 0 : rounded;
-  }
-
-  function activityFormatNumber(value) {
-    return activityRound(value).toLocaleString('en-US', { maximumFractionDigits: 2 });
-  }
-
-  function activitySignedNumber(value) {
-    const number = activityRound(value);
-    return `${number > 0 ? '+' : ''}${activityFormatNumber(number)}`;
-  }
-
-  function activityMarketBid(itemId) {
-    const map = state.marketItems;
-    const row = map && map.get(itemId);
-    const value = row ? Number(row.sell) : 0;
-    return Number.isFinite(value) && value > 0 ? value : 0;
-  }
-
-  function activityMarketAsk(itemId) {
-    const map = state.marketItems;
-    const row = map && map.get(itemId);
-    const value = row ? Number(row.buy) : 0;
-    return Number.isFinite(value) && value > 0 ? value : 0;
-  }
-
-  function activityMerchantUnitPrice(itemId) {
-    const id = String(itemId || '').split('~')[0];
-    if (!id) return 0;
-    const dynamicPrice = dynamicMerchantPriceForId(itemId);
-    if (typeof dynamicPrice === 'number' && Number.isFinite(dynamicPrice) && dynamicPrice > 0) return dynamicPrice;
-    const base = id.replace(/_q_[a-z]+(?:_e_[a-z]+)?$/, '').replace(/_e_[a-z]+$/, '');
-    const price = Number(ACTIVITY_MERCHANT_PRICES[id] ?? ACTIVITY_MERCHANT_PRICES[base]);
-    return Number.isFinite(price) && price > 0 ? price : 0;
-  }
-
-  function activityQuoteItems(items, side) {
-    const isInput = side === 'input';
-    let merchant = 0;
-    let actual = 0;
-    let marketPicks = 0;
-    for (const [itemId, rawQuantity] of Object.entries(items || {})) {
-      const quantity = Number(rawQuantity);
-      if (!Number.isFinite(quantity) || quantity <= 0) continue;
-      const merchantUnit = activityMerchantUnitPrice(itemId);
-      const marketUnit = isInput ? activityMarketAsk(itemId) : activityMarketBid(itemId);
-      // 产出可在坊市卖出或卖商人，取较高价；消耗按在坊市补货的最低价，缺报价才回落商人价。
-      const actualUnit = isInput
-        ? (marketUnit > 0 ? marketUnit : merchantUnit)
-        : (marketUnit > merchantUnit ? marketUnit : merchantUnit);
-      if (isInput ? marketUnit > 0 : marketUnit > merchantUnit) marketPicks += 1;
-      merchant += merchantUnit * quantity;
-      actual += actualUnit * quantity;
-    }
-    return { merchant: activityRound(merchant), actual: activityRound(actual), marketPicks };
-  }
-
-  function activityMarketSummary(record) {
-    const outputs = activityQuoteItems(record && record.items, 'output');
-    const consumed = activityQuoteItems(record && record.consumed, 'input');
-    const stones = Number(record && record.stones) || 0;
-    const fees = Number(record && record.fees) || 0;
-    const profit = activityRound(stones + outputs.actual - consumed.actual - fees);
-    const workedMs = Number(record && record.workedMs) || 0;
-    return {
-      outputMerchant: outputs.merchant,
-      outputActual: outputs.actual,
-      consumedMerchant: consumed.merchant,
-      consumedActual: consumed.actual,
-      outputMarketPicks: outputs.marketPicks,
-      consumedMarketPicks: consumed.marketPicks,
-      stones,
-      fees,
-      profit,
-      profitPerHour: workedMs >= 60000 ? activityRound(profit * 3600000 / workedMs) : null,
-    };
-  }
-
-  // 行情缺失或过期时只提示用户手动打开坊市；脚本不自动点击游戏 UI。
-  function activityMarketMissingQuotes(records) {
-    let missingOutputs = 0;
-    let missingConsumed = 0;
-    for (const record of records.values()) {
-      for (const [itemId, rawQuantity] of Object.entries(record.items || {})) {
-        if (Number(rawQuantity) > 0 && !activityMarketBid(itemId)) missingOutputs += 1;
-      }
-      for (const [itemId, rawQuantity] of Object.entries(record.consumed || {})) {
-        if (Number(rawQuantity) > 0 && !activityMarketAsk(itemId)) missingConsumed += 1;
-      }
-    }
-    return { missingOutputs, missingConsumed };
-  }
-
-  function activitySetProfitMetric(valueEl, kind, label, value, title) {
-    let span = valueEl.querySelector(`:scope > .tianji-activity-profit[data-tianji-metric="${kind}"]`);
-    if (!span) {
-      span = document.createElement('span');
-      span.className = 'tianji-activity-profit';
-      span.setAttribute('data-tianji-metric', kind);
-      valueEl.appendChild(span);
-    }
-    const text = value == null ? '—' : activityFormatNumber(value);
-    const signature = `${text}|${title}`;
-    if (span.getAttribute('data-tianji-signature') === signature) return;
-    span.setAttribute('data-tianji-signature', signature);
-    span.title = title;
-    span.textContent = `${label} `;
-    const strong = document.createElement('b');
-    strong.textContent = text;
-    if (value != null && value < 0) strong.className = 'is-loss';
-    span.appendChild(strong);
-  }
-
-  function activityRenderMarketDetail(article, summary) {
-    const detail = article.querySelector('.activity-detail');
-    if (!detail) return;
-    let line = detail.querySelector(':scope > .tianji-activity-market');
-    const anchor = Array.from(detail.children).find((child) => (
-      child.tagName === 'P' && (child.textContent || '').startsWith('产物商人估值')
-    ));
-    if (!anchor) {
-      if (line) line.remove();
-      return;
-    }
-    if (!line) {
-      line = document.createElement('p');
-      line.className = 'small tianji-activity-market';
-      anchor.after(line);
-    }
-    const text = `坊市对比：产物实际金额 ${activityFormatNumber(summary.outputActual)}`
-      + `（较商人估值 ${activitySignedNumber(summary.outputActual - summary.outputMerchant)}） · `
-      + `消耗实际金额 ${activityFormatNumber(summary.consumedActual)}`
-      + `（较商人估值 ${activitySignedNumber(summary.consumedActual - summary.consumedMerchant)}） · `
-      + `利润 ${activityFormatNumber(summary.profit)}`;
-    if (line.textContent !== text) line.textContent = text;
-    const marketNote = `坊市价被采用：产物按卖出价高于商人价的有 ${summary.outputMarketPicks} 项；`
-      + `消耗按买入最低价的有 ${summary.consumedMarketPicks} 项；其余或无对应报价项按商人价。`;
-    if (line.title !== `${ACTIVITY_PROFIT_TITLE} ${marketNote}`) line.title = `${ACTIVITY_PROFIT_TITLE} ${marketNote}`;
-  }
-
-  function activityRenderMarketRefreshHint(article, text) {
-    const detail = article.querySelector('.activity-detail');
-    if (!detail) return;
-    let hint = detail.querySelector(':scope > .tianji-activity-market-refresh');
-    if (!text) {
-      if (hint) hint.remove();
-      return;
-    }
-    if (!hint) {
-      hint = document.createElement('p');
-      hint.className = 'small tianji-activity-market-refresh';
-      hint.style.color = '#d6b06b';
-      const anchor = detail.querySelector(':scope > .tianji-activity-market');
-      if (anchor) anchor.after(hint);
-      else detail.appendChild(hint);
-    }
-    if (hint.textContent !== text) hint.textContent = text;
-  }
-
-  function activityMarketTick() {
-    const articles = document.querySelectorAll('.activity-record');
-    if (!articles.length) return;
-    const save = state.save || {};
-    const records = new Map();
-    const addRecords = (list) => {
-      if (!Array.isArray(list)) return;
-      for (const record of list) {
-        if (!record || record.generation == null || record.fromAt == null) continue;
-        records.set(`activity-${record.generation}-${record.fromAt}`, record);
-      }
-    };
-    addRecords(save.activityHistory);
-    if (save.activityCurrent) addRecords([save.activityCurrent]);
-    const gap = activityMarketMissingQuotes(records);
-    const hint = marketQuotesStale()
-      ? '行情未加载或已过期：请手动打开一次游戏里的「坊市」获取最新行情。'
-      : (gap.missingOutputs + gap.missingConsumed > 0
-        ? '部分物品暂无行情：请手动打开一次游戏里的「坊市」刷新报价。'
-        : '');
-    let styled = false;
-    for (const article of articles) {
-      const expand = article.querySelector('.activity-expand[aria-controls]');
-      const record = expand ? records.get(expand.getAttribute('aria-controls') || '') : null;
-      const valueEl = article.querySelector('.activity-summary > .activity-value');
-      if (!record || !valueEl) {
-        article.querySelectorAll('.tianji-activity-profit, .tianji-activity-market, .tianji-activity-market-refresh').forEach((node) => node.remove());
-        continue;
-      }
-      if (!styled) {
-        vaultEnsureStyle();
-        styled = true;
-      }
-      const summary = activityMarketSummary(record);
-      activitySetProfitMetric(valueEl, 'profit', '实际利润', summary.profit, ACTIVITY_PROFIT_TITLE);
-      activitySetProfitMetric(
-        valueEl,
-        'hourly',
-        '利润/小时',
-        summary.profitPerHour,
-        '本段实际利润按已结算时长折算；不足 1 分钟显示 —。',
-      );
-      activityRenderMarketDetail(article, summary);
-      activityRenderMarketRefreshHint(article, hint);
-    }
   }
 
   // ── Warehouse gear compare window ─────────────────────────────
@@ -4923,7 +4697,6 @@ const GEAR_SET_DEFS = {
   setInterval(vaultTooltipTick, 400);
   setInterval(gearCompareTick, 180);
   setInterval(marketSortTick, 300);
-  setInterval(activityMarketTick, 500);
   setInterval(teamMapTick, 250);
   setInterval(teamTelemetryTick, 1000);
   if (gmWatch) {
@@ -4991,10 +4764,6 @@ const GEAR_SET_DEFS = {
         cachedOnly: !!(state.marketCachedAt && state.marketCachedAt === state.marketQuotesAt),
         itemCount: state.marketItems.size,
       };
-    },
-    get activityMarket() {
-      const current = state.save && state.save.activityCurrent;
-      return current ? activityMarketSummary(current) : null;
     },
   };
   try {
