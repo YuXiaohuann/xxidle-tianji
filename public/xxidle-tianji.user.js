@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.34
+// @version      0.8.35
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），自动读取游戏物品/商人价/配方等静态数据，支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、收获记录坊市对比与利润（打开时按需刷新行情）、队伍近1小时战斗统计、舆图队友坐标与队友离线提醒、天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -32,7 +32,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.34';
+  const SCRIPT_VERSION = '0.8.35';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const GAME_DATA_KEY = 'tianji-game-data-v1';
@@ -503,6 +503,7 @@
     const type = entry.kind === 'combat' ? '斗法' : entry.kind === 'gather' ? '采集' : entry.kind === 'craft' ? '制作' : '任务';
     return `${type}任务 · ${label}`;
   }
+  const MARKET_QUOTES_TTL_MS = 5 * 60 * 1000;
   const state = {
     welcome: null,
     save: null,
@@ -513,6 +514,8 @@
     marketQuotesAt: 0,
     /** 是否已收到一次游戏的完整 market_summary；只有完整行情导入才清理旧价。 */
     marketFull: false,
+    /** 从 GM 快照恢复的行情时间；新行情到达后 marketQuotesAt 会前进，不再相等。 */
+    marketCachedAt: 0,
     marketItems: new Map(),
     marketMessages: 0,
     marketTaxPercent: null,
@@ -1012,17 +1015,27 @@
     }
   }
 
-  // 天机阁点「同步」时会在 GM 里放一个刷新请求；游戏页主动补一次 market view，
-  // 避免站点读到旧快照里的示例价格。
-  let lastRefreshRequest = 0;
+  // 天机阁点「同步」时只提示用户手动打开坊市；脚本不再代点任何游戏 UI。
+  // 首次轮询只把旧请求记为基线，避免刷新游戏页时反复弹提示。
+  let lastRefreshRequest = null;
+  let lastMarketRefreshPromptAt = 0;
+  function promptManualMarketRefresh() {
+    const now = Date.now();
+    if (now - lastMarketRefreshPromptAt < 15000) return;
+    lastMarketRefreshPromptAt = now;
+    showMarketRefreshToast('刷新行情：请手动点开游戏里的「坊市」，行情会自动缓存。');
+  }
   async function pollRefreshRequest() {
     if (!gmGet) return;
     try {
       const at = Number(await gmGet(REFRESH_KEY, 0)) || 0;
+      if (lastRefreshRequest === null) {
+        lastRefreshRequest = at;
+        return;
+      }
       if (at > lastRefreshRequest) {
         lastRefreshRequest = at;
-        requestMarket(true);
-        window.setTimeout(() => { void saveSnapshot(); }, 1600);
+        promptManualMarketRefresh();
       }
     } catch (error) {
       // GM 读取失败时不影响游戏内同步。
@@ -1033,10 +1046,9 @@
     gmWatch(REFRESH_KEY, (_name, _oldValue, newValue, remote) => {
       if (!remote) return;
       const at = Number(newValue) || 0;
-      if (at <= lastRefreshRequest) return;
+      if (lastRefreshRequest !== null && at <= lastRefreshRequest) return;
       lastRefreshRequest = at;
-      requestMarket(true);
-      window.setTimeout(() => { void saveSnapshot(); }, 1600);
+      promptManualMarketRefresh();
     });
   }
 
@@ -1051,21 +1063,6 @@
       }
     });
     return out;
-  }
-
-  function requestMarket(force) {
-    // 不要直接发 market 包：新版服务器会把这种非 UI 请求当成异常并断开 WebSocket。
-    // 改为打开游戏自己的「坊市」，让游戏客户端发送合法的 market view，脚本只负责捕获。
-    // 只认真正的坊市窗口；侧栏按钮自身的 aria-label 也是「坊市」，不能当成已打开。
-    if (document.querySelector('.market-window, .market-vault-window')) return true;
-    const button = Array.from(document.querySelectorAll('button')).find((item) => {
-      if (item.closest('.market-window, .market-vault-window')) return false;
-      const title = item.getAttribute('title') || item.getAttribute('aria-label') || '';
-      return title === '坊市';
-    });
-    if (!button) return false;
-    button.click();
-    return true;
   }
 
   function marketGroups(input) {
@@ -1188,6 +1185,47 @@
     state.marketAt = Date.now();
     const tax = Number(view.taxPercent);
     if (Number.isFinite(tax) && tax >= 0 && tax <= 50) state.marketTaxPercent = tax;
+  }
+
+  /**
+   * 页面刷新后先用 GM 里上一次快照的行情兜底，避免仓库悬浮窗在没打开坊市前一律“暂无行情”。
+   * 这不是新行情：不恢复 marketFull，避免把旧行情当作完整行情参与清理；时间也保留为旧时间。
+   */
+  async function restoreCachedMarketQuotes() {
+    if (!gmGet || state.marketItems.size > 0 || state.marketMessages > 0) return;
+    try {
+      const stored = await gmGet(SNAPSHOT_KEY, null);
+      if (state.marketItems.size > 0 || state.marketMessages > 0) return;
+      const market = stored && stored.payload && stored.payload.market;
+      if (!market || !Array.isArray(market.items) || !market.items.length) return;
+      const at = Number(market.at) || Number(stored.at) || 0;
+      market.items.forEach((row) => {
+        if (!row || typeof row !== 'object') return;
+        const id = String(row.id || row.itemId || '').trim();
+        if (!id) return;
+        state.marketItems.set(id, {
+          id,
+          name: row.name || id,
+          buy: row.buy,
+          sell: row.sell,
+          buyQty: row.buyQty,
+          sellQty: row.sellQty,
+          trade: row.trade,
+          tradeTrades: row.tradeTrades,
+          tradeReliable: row.tradeReliable,
+        });
+      });
+      if (!state.marketItems.size) return;
+      state.marketAt = at;
+      state.marketQuotesAt = at;
+      state.marketCachedAt = at;
+      const tax = Number(stored.payload.meta && stored.payload.meta.marketTaxPercent);
+      if (state.marketTaxPercent == null && Number.isFinite(tax) && tax >= 0 && tax <= 50) {
+        state.marketTaxPercent = tax;
+      }
+    } catch (error) {
+      // 缓存读取失败不影响正常捕获；用户手动打开坊市后会重新填充。
+    }
   }
 
   if (NativeWebSocket) {
@@ -1584,6 +1622,25 @@
   }
 
   const siteBtn = shadow.getElementById('open-site');
+
+  let marketRefreshToastEl = null;
+  let marketRefreshToastTimer = 0;
+  function showMarketRefreshToast(message) {
+    if (!shadow) return;
+    if (!marketRefreshToastEl) {
+      marketRefreshToastEl = document.createElement('div');
+      marketRefreshToastEl.className = 'tianji-market-refresh-toast';
+      marketRefreshToastEl.setAttribute('role', 'status');
+      marketRefreshToastEl.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:2147483647;max-width:min(620px,90vw);padding:10px 16px;border:1px solid rgba(214,176,107,.55);border-radius:8px;background:rgba(16,20,17,.96);box-shadow:0 8px 26px rgba(0,0,0,.45);color:#f1dfb5;font-size:13px;line-height:1.6;text-align:center;pointer-events:none;';
+      shadow.appendChild(marketRefreshToastEl);
+    }
+    marketRefreshToastEl.textContent = message;
+    marketRefreshToastEl.style.display = 'block';
+    window.clearTimeout(marketRefreshToastTimer);
+    marketRefreshToastTimer = window.setTimeout(() => {
+      if (marketRefreshToastEl) marketRefreshToastEl.style.display = 'none';
+    }, 7000);
+  }
 
   const BUTTON_POS_KEY = 'tianji-site-button-pos-v1';
   function clampButtonPosition(left, top) {
@@ -3398,6 +3455,24 @@ const GEAR_SET_DEFS = {
     return Math.max(0, Math.min(50, tax));
   }
 
+  function marketQuotesStale(now = Date.now()) {
+    const at = Number(state.marketQuotesAt) || 0;
+    return !at || now - at > MARKET_QUOTES_TTL_MS;
+  }
+
+  function marketManualHint() {
+    const at = Number(state.marketQuotesAt) || 0;
+    if (!at) return '暂无行情 · 请手动打开一次坊市获取最新行情';
+    const cached = !!(state.marketCachedAt && state.marketCachedAt === at);
+    if (!cached && !marketQuotesStale()) return '';
+    const date = new Date(at);
+    const time = Number.isFinite(date.getTime())
+      ? `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+      : '';
+    const source = cached ? '缓存行情' : '行情已过期';
+    return `${source}${time ? `（${time}）` : ''} · 请手动打开一次坊市获取最新行情`;
+  }
+
   let vaultHoverItemId = '';
   document.addEventListener('mouseover', (event) => {
     const target = event.target instanceof Element ? event.target : null;
@@ -3419,11 +3494,12 @@ const GEAR_SET_DEFS = {
   }, true);
 
   function vaultMarketLine(itemId) {
-    if (!itemId) return '暂无行情';
+    if (!itemId) return '暂无行情 · 请手动打开一次坊市获取最新行情';
     const base = vaultBaseItemId(itemId);
     const map = state.marketItems;
     const row = map && (map.get(itemId) || map.get(base));
-    if (!row) return '暂无行情';
+    const hint = marketManualHint();
+    if (!row) return hint || '暂无行情 · 请手动打开一次坊市获取最新行情';
     const tax = vaultMarketTax();
     const parts = [];
     if (Number(row.sell) > 0) {
@@ -3431,27 +3507,62 @@ const GEAR_SET_DEFS = {
       parts.push(`买方最高 ${vaultFormatPrice(row.sell)}${tax > 0 ? `（税后 ${vaultFormatPrice(net)}）` : ''}`);
     }
     if (Number(row.buy) > 0) parts.push(`卖方最低 ${vaultFormatPrice(row.buy)}`);
-    return parts.length ? parts.join('\n') : '暂无行情';
+    if (!parts.length) return hint || '暂无行情 · 请手动打开一次坊市获取最新行情';
+    return hint ? `${parts.join('\n')}\n${hint}` : parts.join('\n');
+  }
+
+  function visibleNativeItemTooltip() {
+    const tips = document.querySelectorAll('.item-popup.item-tooltip:not(.tianji-worn-tooltip)');
+    for (const tip of tips) {
+      if (!(tip instanceof HTMLElement)) continue;
+      const style = window.getComputedStyle(tip);
+      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      const rect = tip.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) return tip;
+    }
+    return null;
   }
 
   function vaultTooltipTick() {
     if (!vaultHoverItemId) return;
-    const candidates = Array.from(document.querySelectorAll('p,div,span,li,dt,dd')).filter((el) => {
-      // 佩戴中装备的附加浮窗复用原生样式，不能抢走仓库物品浮窗的市场行注入目标。
-      if (el.closest('.tianji-worn-tooltip')) return false;
+    const tooltip = visibleNativeItemTooltip();
+    if (!tooltip) {
+      // 兼容非 item-popup 结构的普通仓库浮窗：沿用旧的「商人收购 + 灵石」锚点。
+      const candidates = Array.from(document.querySelectorAll('p,div,span,li,dt,dd')).filter((el) => {
+        // 佩戴中装备的附加浮窗复用原生样式，不能抢走仓库物品浮窗的市场行注入目标。
+        if (el.closest('.tianji-worn-tooltip')) return false;
+        const text = el.textContent || '';
+        return /商人收购/.test(text) && /灵石/.test(text) && text.length < 300;
+      });
+      if (!candidates.length) return;
+      candidates.sort((a, b) => (a.textContent || '').length - (b.textContent || '').length);
+      const line = candidates[0];
+      const host = line.parentElement;
+      if (!host) return;
+      let market = host.querySelector('.tianji-tooltip-market');
+      if (!market) {
+        market = document.createElement('div');
+        market.className = 'tianji-tooltip-market';
+        line.after(market);
+      }
+      const text = vaultMarketLine(vaultHoverItemId);
+      if (market.textContent !== text) market.textContent = text;
+      return;
+    }
+    const line = Array.from(tooltip.querySelectorAll('p,div,span,li,dt,dd')).find((el) => {
       const text = el.textContent || '';
       return /商人收购/.test(text) && /灵石/.test(text) && text.length < 300;
     });
-    if (!candidates.length) return;
-    candidates.sort((a, b) => (a.textContent || '').length - (b.textContent || '').length);
-    const line = candidates[0];
-    const host = line.parentElement;
+    const host = line && line.parentElement
+      ? line.parentElement
+      : (tooltip.querySelector('.item-card-foot') || tooltip.querySelector('.item-summary.item-card') || tooltip);
     if (!host) return;
-    let market = host.querySelector('.tianji-tooltip-market');
+    let market = tooltip.querySelector('.tianji-tooltip-market');
     if (!market) {
       market = document.createElement('div');
       market.className = 'tianji-tooltip-market';
-      line.after(market);
+      if (line) line.after(market);
+      else host.appendChild(market);
     }
     const text = vaultMarketLine(vaultHoverItemId);
     if (market.textContent !== text) market.textContent = text;
@@ -3720,27 +3831,7 @@ const GEAR_SET_DEFS = {
     };
   }
 
-  // 打开收获记录时按需补拉游戏自己的坊市行情；限时、限频、优先使用已有行情。
-  const ACTIVITY_MARKET_AUTO_TTL_MS = 5 * 60 * 1000;
-  const ACTIVITY_MARKET_AUTO_RETRY_MS = 60 * 1000;
-  const ACTIVITY_MARKET_AUTO_TIMEOUT_MS = 10000;
-  const ACTIVITY_MARKET_AUTO_CLOSE_DELAY_MS = 700;
-  const activityMarketAuto = {
-    panelOpen: false,
-    eligible: false,
-    lastAttemptAt: 0,
-    pendingSince: 0,
-    respondedAt: 0,
-    beforeQuotesAt: 0,
-    beforeMessages: 0,
-    observedQuotesAt: 0,
-    missingSuppressUntil: 0,
-    openedByUs: false,
-    lastSuccessAt: 0,
-    lastError: '',
-    autoRefreshes: 0,
-  };
-
+  // 行情缺失或过期时只提示用户手动打开坊市；脚本不自动点击游戏 UI。
   function activityMarketMissingQuotes(records) {
     let missingOutputs = 0;
     let missingConsumed = 0;
@@ -3753,112 +3844,6 @@ const GEAR_SET_DEFS = {
       }
     }
     return { missingOutputs, missingConsumed };
-  }
-
-  function activityCloseAutoOpenedMarket() {
-    const win = document.querySelector('.market-window');
-    if (!win) return false;
-    const button = win.querySelector('button.window-close[aria-label="关闭"]') || win.querySelector('button.window-close');
-    if (!button) return false;
-    button.click();
-    return true;
-  }
-
-  function activityReopenRecordPanel() {
-    const findRecordButton = () => Array.from(document.querySelectorAll('button')).find((button) => (
-      button.offsetParent !== null && (button.innerText || '').trim() === '收获记录'
-    ));
-    let button = findRecordButton();
-    if (button) {
-      button.click();
-      return true;
-    }
-    const more = Array.from(document.querySelectorAll('button')).find((item) => (
-      item.offsetParent !== null && (item.title === '更多' || (item.innerText || '').trim() === '更多')
-    ));
-    if (!more) return false;
-    more.click();
-    window.setTimeout(() => {
-      const item = findRecordButton();
-      if (item) item.click();
-    }, 80);
-    return true;
-  }
-
-  function activityRestoreAfterAutoMarket() {
-    activityCloseAutoOpenedMarket();
-    window.setTimeout(activityReopenRecordPanel, 120);
-  }
-
-  function activityMarketAutoTick(records, justOpened) {
-    const auto = activityMarketAuto;
-    const now = Date.now();
-    const quotesAt = Number(state.marketQuotesAt) || 0;
-    if (justOpened) auto.eligible = true;
-    if (auto.pendingSince) {
-      const gotQuotes = quotesAt > auto.beforeQuotesAt;
-      if (gotQuotes) {
-        auto.missingSuppressUntil = now + ACTIVITY_MARKET_AUTO_TTL_MS;
-        if (!auto.respondedAt) auto.respondedAt = now;
-        if (now - auto.respondedAt >= ACTIVITY_MARKET_AUTO_CLOSE_DELAY_MS) {
-          auto.pendingSince = 0;
-          auto.respondedAt = 0;
-          auto.lastSuccessAt = now;
-          auto.lastError = '';
-          auto.autoRefreshes += 1;
-          auto.eligible = false;
-          if (auto.openedByUs) {
-            auto.openedByUs = false;
-            activityRestoreAfterAutoMarket();
-          }
-        }
-        return;
-      }
-      if (now - auto.pendingSince >= ACTIVITY_MARKET_AUTO_TIMEOUT_MS) {
-        auto.pendingSince = 0;
-        auto.respondedAt = 0;
-        auto.lastError = 'timeout';
-        if (auto.openedByUs) {
-          auto.openedByUs = false;
-          activityRestoreAfterAutoMarket();
-        }
-      }
-      return;
-    }
-    if (!auto.eligible) {
-      auto.observedQuotesAt = quotesAt;
-      return;
-    }
-    // 其他途径刚拉过行情（或自动刷新刚完成）后，缺报价项在 TTL 内不再重复补刷。
-    if (quotesAt && quotesAt !== auto.observedQuotesAt) {
-      auto.missingSuppressUntil = now + ACTIVITY_MARKET_AUTO_TTL_MS;
-    }
-    auto.observedQuotesAt = quotesAt;
-    // 已有打开着的坊市窗口时只被动接收，不再替用户点击或关闭。
-    if (document.querySelector('.market-window, .market-vault-window')) return;
-    const age = quotesAt ? now - quotesAt : Infinity;
-    const stale = age > ACTIVITY_MARKET_AUTO_TTL_MS;
-    const missing = !stale && now >= auto.missingSuppressUntil && (() => {
-      const gap = activityMarketMissingQuotes(records);
-      return gap.missingOutputs + gap.missingConsumed > 0;
-    })();
-    if (!stale && !missing) {
-      auto.eligible = false;
-      return;
-    }
-    if (now - auto.lastAttemptAt < ACTIVITY_MARKET_AUTO_RETRY_MS) return;
-    auto.lastAttemptAt = now;
-    auto.beforeQuotesAt = quotesAt;
-    auto.beforeMessages = Number(state.marketMessages) || 0;
-    auto.lastError = '';
-    const opened = requestMarket(true);
-    if (opened) {
-      auto.pendingSince = now;
-      auto.respondedAt = 0;
-      auto.openedByUs = true;
-    } else {
-      auto.lastError = 'no-market-button';
-    }
   }
 
   function activitySetProfitMetric(valueEl, kind, label, value, title) {
@@ -3908,16 +3893,28 @@ const GEAR_SET_DEFS = {
     if (line.title !== `${ACTIVITY_PROFIT_TITLE} ${marketNote}`) line.title = `${ACTIVITY_PROFIT_TITLE} ${marketNote}`;
   }
 
-  function activityMarketTick() {
-    const articles = document.querySelectorAll('.activity-record');
-    if (!articles.length) {
-      activityMarketAuto.panelOpen = false;
-      if (!activityMarketAuto.pendingSince) activityMarketAuto.eligible = false;
-      activityMarketAutoTick(new Map(), false);
+  function activityRenderMarketRefreshHint(article, text) {
+    const detail = article.querySelector('.activity-detail');
+    if (!detail) return;
+    let hint = detail.querySelector(':scope > .tianji-activity-market-refresh');
+    if (!text) {
+      if (hint) hint.remove();
       return;
     }
-    const justOpened = !activityMarketAuto.panelOpen;
-    activityMarketAuto.panelOpen = true;
+    if (!hint) {
+      hint = document.createElement('p');
+      hint.className = 'small tianji-activity-market-refresh';
+      hint.style.color = '#d6b06b';
+      const anchor = detail.querySelector(':scope > .tianji-activity-market');
+      if (anchor) anchor.after(hint);
+      else detail.appendChild(hint);
+    }
+    if (hint.textContent !== text) hint.textContent = text;
+  }
+
+  function activityMarketTick() {
+    const articles = document.querySelectorAll('.activity-record');
+    if (!articles.length) return;
     const save = state.save || {};
     const records = new Map();
     const addRecords = (list) => {
@@ -3929,13 +3926,19 @@ const GEAR_SET_DEFS = {
     };
     addRecords(save.activityHistory);
     if (save.activityCurrent) addRecords([save.activityCurrent]);
+    const gap = activityMarketMissingQuotes(records);
+    const hint = marketQuotesStale()
+      ? '行情未加载或已过期：请手动打开一次游戏里的「坊市」获取最新行情。'
+      : (gap.missingOutputs + gap.missingConsumed > 0
+        ? '部分物品暂无行情：请手动打开一次游戏里的「坊市」刷新报价。'
+        : '');
     let styled = false;
     for (const article of articles) {
       const expand = article.querySelector('.activity-expand[aria-controls]');
       const record = expand ? records.get(expand.getAttribute('aria-controls') || '') : null;
       const valueEl = article.querySelector('.activity-summary > .activity-value');
       if (!record || !valueEl) {
-        article.querySelectorAll('.tianji-activity-profit, .tianji-activity-market').forEach((node) => node.remove());
+        article.querySelectorAll('.tianji-activity-profit, .tianji-activity-market, .tianji-activity-market-refresh').forEach((node) => node.remove());
         continue;
       }
       if (!styled) {
@@ -3952,8 +3955,8 @@ const GEAR_SET_DEFS = {
         '本段实际利润按已结算时长折算；不足 1 分钟显示 —。',
       );
       activityRenderMarketDetail(article, summary);
+      activityRenderMarketRefreshHint(article, hint);
     }
-    activityMarketAutoTick(records, justOpened);
   }
 
   // ── Warehouse gear compare window ─────────────────────────────
@@ -5053,6 +5056,7 @@ const GEAR_SET_DEFS = {
     });
   }
   window.setTimeout(() => { void ensureGameData(false); }, 1200);
+  void restoreCachedMarketQuotes();
   vaultLoadPrices();
   setTimeout(() => void checkCelebrations(), 4000);
   document.addEventListener('visibilitychange', () => {
@@ -5065,7 +5069,6 @@ const GEAR_SET_DEFS = {
     buildPayload,
     sync,
     ingest: onFrame,
-    requestMarket,
     ingestMarketView,
     scanGameBonuses,
     get market() {
@@ -5102,14 +5105,16 @@ const GEAR_SET_DEFS = {
     get teamHistory() {
       return teamTelemetryDebug();
     },
-    get marketAutoRefresh() {
+    get marketCache() {
       return {
-        ...activityMarketAuto,
         marketQuotesAt: state.marketQuotesAt,
+        marketCachedAt: state.marketCachedAt,
         marketMessages: state.marketMessages,
         marketAt: state.marketAt,
         quoteAgeMs: state.marketQuotesAt ? Date.now() - state.marketQuotesAt : null,
-        windowOpen: !!document.querySelector('.market-window, .market-vault-window'),
+        stale: marketQuotesStale(),
+        cachedOnly: !!(state.marketCachedAt && state.marketCachedAt === state.marketQuotesAt),
+        itemCount: state.marketItems.size,
       };
     },
     get activityMarket() {

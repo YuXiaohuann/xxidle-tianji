@@ -109,7 +109,7 @@ function requestSiteBridge(): Promise<{ snapshot: unknown; capturedAt?: number }
     const id = `site-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const detail = JSON.stringify({ source: 'tianji-site', action: 'read', id });
 
-    // 让游戏页打开一次坊市，用游戏客户端自己的请求刷新行情，避免脚本直发 market 包导致掉线。
+    // 通知游戏页用户脚本提示手动打开一次坊市；脚本不会代点游戏 UI。
     document.dispatchEvent(new CustomEvent('tianji-refresh-request', {
       detail: JSON.stringify({ source: 'tianji-site', id: `refresh-${id}` }),
     }));
@@ -226,7 +226,7 @@ function EmptyData({
       </div>
       <ol className="mt-6 space-y-1 text-left text-[10px] leading-5 text-muted">
         <li>1. 安装 Tampermonkey / Violentmonkey，再点「安装插件」。</li>
-        <li>2. 打开 xxidle，进入游戏，在脚本面板点「拉取全量行情」。</li>
+        <li>2. 打开 xxidle，进入游戏，手动点开一次「坊市」获取行情（脚本不会代点）。</li>
         <li>3. 回到天机阁点「从游戏同步」或顶部「同步」。</li>
       </ol>
     </div>
@@ -357,7 +357,7 @@ function Shell() {
       pushToast({
         kind: 'success',
         title: auto ? '已自动同步游戏数据' : '已从游戏同步',
-        message: `${result.profileName}${result.marketCount ? ` · ${result.marketCount} 条行情` : ' · 未捕获行情，请在游戏里点「拉取全量行情」'}${result.snapshotAdded ? ' · 已记录价格快照' : ''}${
+        message: `${result.profileName}${result.marketCount ? ` · ${result.marketCount} 条行情` : ' · 未捕获行情，请在游戏里手动打开一次「坊市」'}${result.snapshotAdded ? ' · 已记录价格快照' : ''}${
           capturedAt ? ` · 快照于 ${new Date(capturedAt).toLocaleTimeString('zh-CN', { hour12: false })}` : ''
         }`,
       });
