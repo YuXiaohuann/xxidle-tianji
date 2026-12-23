@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.41
+// @version      0.8.43
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），自动读取游戏物品/商人价/配方等静态数据，支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、收获记录坊市对比与利润（打开时按需刷新行情）、队伍近1小时战斗统计、舆图队友坐标与队友离线提醒、天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -32,7 +32,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.41';
+  const SCRIPT_VERSION = '0.8.43';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const GAME_DATA_KEY = 'tianji-game-data-v1';
@@ -43,6 +43,8 @@
   const gmWatch = typeof GM_addValueChangeListener === 'function' ? GM_addValueChangeListener : null;
   // 游戏页提取到的商人价（基础物品 + 全部品质/五行变体），供仓库与收获记录按当前客户端价格计算。
   const dynamicGameMerchant = { items: null, variantPrices: null };
+  // 妖兽志增强用的只读静态数据：怪物定义与含基础战斗数值的工作表。
+  const dynamicBestiaryData = { monstersById: null, worksById: null };
   // 站点分支会在顶层 return，因此站点侧会用到的可变状态必须在这里先初始化。
   let siteGameDataSyncStarted = false;
 
@@ -98,6 +100,20 @@
     dynamicGameMerchant.variantPrices = data.variantPrices && typeof data.variantPrices === 'object'
       ? data.variantPrices
       : null;
+    const monstersById = Object.create(null);
+    if (Array.isArray(data.monsters)) {
+      for (const monster of data.monsters) {
+        if (monster && typeof monster.id === 'string') monstersById[monster.id] = monster;
+      }
+    }
+    dynamicBestiaryData.monstersById = monstersById;
+    const worksById = Object.create(null);
+    if (Array.isArray(data.works)) {
+      for (const work of data.works) {
+        if (work && typeof work.id === 'string' && work.enemy && work.enemy.stats) worksById[work.id] = work;
+      }
+    }
+    dynamicBestiaryData.worksById = worksById;
   }
 
   function dynamicMerchantPriceForId(rawId) {
@@ -361,6 +377,7 @@
     }
 
     var works = null;
+    var monsters = null;
     var farms = null;
     var skills = null;
     var xpTable = null;
@@ -370,6 +387,9 @@
       var first = arr[0];
       if (arr.length >= 30 && isObject(first) && typeof first.id === 'string' && typeof first.skill === 'string' && typeof first.durationMs === 'number' && isObject(first.inputs) && isObject(first.outputs)) {
         if (!works || arr.length > works.length) works = arr;
+      }
+      if (arr.length >= 20 && isObject(first) && typeof first.id === 'string' && typeof first.name === 'string' && typeof first.element === 'string' && first.band !== undefined) {
+        if (!monsters || arr.length > monsters.length) monsters = arr;
       }
       if (arr.length >= 3 && arr.length <= 60 && isObject(first) && typeof first.seed === 'string' && typeof first.growMs === 'number' && typeof first.yield === 'number') {
         var farmsOk = true;
@@ -399,11 +419,12 @@
     return {
       items: items,
       works: works,
+      monsters: monsters || [],
       farms: farms || [],
       skills: skills || [],
       xpTable: xpTable || [],
       variantPrices: variantPrices || {},
-      extractorVersion: 1,
+      extractorVersion: 2,
     };
   }
 
@@ -430,7 +451,7 @@
       try {
         const script = document.createElement('script');
         script.type = 'module';
-        script.textContent = "import(" + JSON.stringify(url) + ").then(function(mod){try{var extractor=" + tianjiExtractGameExports.toString() + ";var data=extractor(mod);document.dispatchEvent(new CustomEvent('tianji-game-data-result',{detail:JSON.stringify({nonce:" + JSON.stringify(nonce) + ",ok:true,data:data})}));}catch(error){document.dispatchEvent(new CustomEvent('tianji-game-data-result',{detail:JSON.stringify({nonce:" + JSON.stringify(nonce) + ",ok:false,error:String(error&&error.message||error)})}));}}).catch(function(error){document.dispatchEvent(new CustomEvent('tianji-game-data-result',{detail:JSON.stringify({nonce:" + JSON.stringify(nonce) + ",ok:false,error:String(error&&error.message||error)})}));});";
+        script.textContent = "import(" + JSON.stringify(url) + ").then(function(mod){try{window.__TIANJI_BESTIARY_MODULE__=mod;var extractor=" + tianjiExtractGameExports.toString() + ";var data=extractor(mod);document.dispatchEvent(new CustomEvent('tianji-game-data-result',{detail:JSON.stringify({nonce:" + JSON.stringify(nonce) + ",ok:true,data:data})}));}catch(error){document.dispatchEvent(new CustomEvent('tianji-game-data-result',{detail:JSON.stringify({nonce:" + JSON.stringify(nonce) + ",ok:false,error:String(error&&error.message||error)})}));}}).catch(function(error){document.dispatchEvent(new CustomEvent('tianji-game-data-result',{detail:JSON.stringify({nonce:" + JSON.stringify(nonce) + ",ok:false,error:String(error&&error.message||error)})}));});";
         (document.head || document.documentElement).appendChild(script);
         script.remove();
       } catch (error) {
@@ -447,13 +468,19 @@
       const info = await fetchGameFingerprintViaHtml();
       let stored = null;
       try { stored = gmGet ? await gmGet(GAME_DATA_KEY, null) : null; } catch (error) {}
+      let cachedMatches = false;
+      let cacheHasMonsters = false;
       if (!force && stored && stored.fingerprint === info.fingerprint && stored.data) {
         applyDynamicMerchantData(stored.data);
-        return;
+        cachedMatches = true;
+        cacheHasMonsters = Array.isArray(stored.data.monsters) && stored.data.monsters.length > 0;
+        if (cacheHasMonsters && page.__TIANJI_BESTIARY_MODULE__) return;
       }
       const data = await extractGameDataFromGameModule(location.origin + info.islandChores);
-      const envelope = { kind: 'xxidle-game-data', version: 1, fingerprint: info.fingerprint, capturedAt: Date.now(), data };
-      if (gmSet) await gmSet(GAME_DATA_KEY, envelope);
+      if (!cachedMatches || !cacheHasMonsters) {
+        const envelope = { kind: 'xxidle-game-data', version: 1, fingerprint: info.fingerprint, capturedAt: Date.now(), data };
+        if (gmSet) await gmSet(GAME_DATA_KEY, envelope);
+      }
       applyDynamicMerchantData(data);
     } catch (error) {
       console.warn('[天机阁] 读取游戏静态数据失败', error);
@@ -515,6 +542,7 @@
     marketMessages: 0,
     marketTaxPercent: null,
     bonuses: null,
+    monsterTuning: null,
     types: Object.create(null),
     lastMessageAt: 0,
     sockets: 0,
@@ -924,7 +952,11 @@
 
     if (data.t === 'welcome') {
       state.welcome = data;
+      state.monsterTuning = data.monsters || null;
       void ensureGameData(false);
+    }
+    if (data.t === 'monsters') {
+      state.monsterTuning = data.tuning || (data.monsters && data.monsters.tuning) || null;
     }
     if (data.t === 'game' && data.save) state.save = data.save;
     if (data.t === 'game_patch' && data.set) {
@@ -3478,6 +3510,360 @@ const GEAR_SET_DEFS = {
     if (vaultSortMode !== 'none') vaultApplySort();
   }
 
+  // ── 妖兽志：搜索与额外战斗属性 ─────────────────────────────
+  let bestiaryStyleReady = false;
+  let bestiaryQuery = '';
+  const BESTIARY_BAND_SUFFIX = { 1: '', 2: '_3', 3: '_6', 4: '_z1', 5: '_z5', 6: '_j1', 7: '_y1' };
+
+  function bestiaryEnsureStyle() {
+    if (bestiaryStyleReady && document.getElementById('tianji-bestiary-style')) return;
+    let style = document.getElementById('tianji-bestiary-style');
+    if (!style) {
+      style = document.createElement('style');
+      style.id = 'tianji-bestiary-style';
+      (document.head || document.documentElement).appendChild(style);
+    }
+    style.textContent = [
+      '.tianji-bestiary-search-wrap{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0 10px;color:var(--text,#f3ead8);font-family:var(--font-body,inherit)}',
+      '.tianji-bestiary-search-box{display:flex;align-items:center;gap:6px;flex:1 1 220px;min-width:180px;max-width:440px;padding:0 8px;border:1px solid var(--line,#8d7350);border-radius:6px;background:var(--input-bg,#0a08068c)}',
+      '.tianji-bestiary-search-box:focus-within{border-color:var(--bar-gold,#d8b46c)}',
+      '.tianji-bestiary-search-box input{flex:1;min-width:0;height:30px;border:0;outline:none;background:transparent;color:inherit;font:inherit;font-size:12px}',
+      '.tianji-bestiary-search-box input::placeholder{color:var(--text-dim,#a89880);opacity:.8}',
+      '.tianji-bestiary-search-clear{border:0;background:transparent;color:var(--text-dim,#a89880);cursor:pointer;font:inherit;font-size:11px;padding:0 2px}',
+      '.tianji-bestiary-search-clear:hover{color:var(--btn-text,#f3ead8)}',
+      '.tianji-bestiary-search-count{font-size:11px;color:var(--text-dim,#a89880);white-space:nowrap}',
+      '.tianji-bestiary-hidden{display:none!important}',
+    ].join('');
+    bestiaryStyleReady = true;
+  }
+
+  function bestiaryFormatNumber(value, digits) {
+    if (!Number.isFinite(value)) return '—';
+    return value.toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: digits });
+  }
+
+  function bestiaryStatsFor(def) {
+    if (!def || !dynamicBestiaryData.worksById) return null;
+    const suffix = BESTIARY_BAND_SUFFIX[def.band];
+    const works = dynamicBestiaryData.worksById;
+    const work = works['fight_' + def.element + (suffix === undefined ? '' : suffix)] || works['fight_' + def.element];
+    if (!work || !work.enemy || !work.enemy.stats) return null;
+    const base = work.enemy.stats;
+    const rawScale = def.scale || {};
+    const tuning = state.monsterTuning && state.monsterTuning.kinds ? state.monsterTuning.kinds[def.id] : null;
+    const tuningScale = tuning && tuning.scale ? tuning.scale : null;
+    const scale = {};
+    ['health', 'attack', 'defence', 'speed', 'interval'].forEach((key) => {
+      let value = Number(rawScale[key]);
+      if (!Number.isFinite(value) || value <= 0) value = 1;
+      const multiplier = tuningScale ? Number(tuningScale[key]) : NaN;
+      if (Number.isFinite(multiplier) && multiplier > 0) value = Math.round(value * multiplier * 1000) / 1000;
+      scale[key] = value;
+    });
+    const behaviours = tuning && Array.isArray(tuning.behaviours)
+      ? tuning.behaviours
+      : Array.isArray(def.behaviours) ? def.behaviours : [];
+    const rawRange = Number(def.range);
+    const isBoss = !!def.boss;
+    return {
+      health: Math.round((Number(base.health) || 0) * scale.health),
+      attack: Math.round((Number(base.attack) || 0) * scale.attack * 10) / 10,
+      defence: Math.round((Number(base.defence) || 0) * scale.defence * 10) / 10,
+      accuracy: Number(base.accuracy) || 0,
+      evasion: Number(base.evasion) || 0,
+      roamSpeed: 1.2 * scale.speed,
+      chaseSpeed: Math.min(3 * scale.speed, 3.6),
+      intervalMs: Math.round((Number(work.enemy.intervalMs) || 0) * 0.6 * scale.interval),
+      windupMs: isBoss ? 700 : behaviours.includes('ranged') ? 450 : 350,
+      range: Number.isFinite(rawRange) && rawRange > 0 ? rawRange : 1.5,
+      leashRange: isBoss ? (Number(def.boss.detect) || 11) + 4 : 12,
+      calmMs: 8000,
+      respawnMs: isBoss ? Infinity : 15000,
+      isBoss,
+      realmId: work.enemy.realmId || null,
+    };
+  }
+
+  const BESTIARY_DEFENCE_SCALE = { ningqi: 50, zhuji: 75, jindan: 120, yuanying: 200, huashen: 400, lianxu: 800, heti: 1600, dacheng: 3200, dujie: 6400 };
+  const BESTIARY_OVERCOME = { wood: 'earth', earth: 'water', water: 'fire', fire: 'metal', metal: 'wood' };
+  const BESTIARY_GENERATE = { wood: 'fire', fire: 'earth', earth: 'metal', metal: 'water', water: 'wood' };
+
+  function bestiaryGetPlayerStats() {
+    const module = page.__TIANJI_BESTIARY_MODULE__;
+    const save = state.save;
+    if (!module || !save || !save.realm || !save.realm.id) return null;
+    try {
+      let refs = dynamicBestiaryData.playerRefs;
+      if (!refs || refs.module !== module) {
+        let realms = null;
+        let gears = null;
+        let calculate = null;
+        for (const value of Object.values(module)) {
+          if (value && typeof value === 'object' && !Array.isArray(value)) {
+            const keys = Object.keys(value);
+            const sample = keys.length ? value[keys[0]] : null;
+            if (!realms && sample && typeof sample === 'object' && sample.initial && sample.growth && sample.maxStage != null && keys.includes('ningqi')) {
+              realms = value;
+            }
+            if (!gears && sample && typeof sample === 'object' && sample.slot && sample.stats && sample.realmId && keys.length >= 500) {
+              gears = value;
+            }
+          } else if (typeof value === 'function' && !calculate) {
+            try {
+              const source = Function.prototype.toString.call(value);
+              if (source.indexOf('maxStage') >= 0 && source.indexOf('intervalMs') >= 0 && source.indexOf('bossSets') >= 0 && source.indexOf('total') >= 0) {
+                calculate = value;
+              }
+            } catch (error) { /* ignore */ }
+          }
+        }
+        // 正常由结构识别得到；导出名兜底只用于当前游戏构建。
+        if (!calculate && typeof module.ix === 'function') calculate = module.ix;
+        refs = { module, realms, gears, calculate };
+        dynamicBestiaryData.playerRefs = refs;
+      }
+      if (!refs.calculate || !refs.realms || !refs.gears) return null;
+      const sheet = refs.calculate(save, refs.realms, refs.gears, Date.now(), 'pve');
+      if (!sheet || !sheet.total) return null;
+      const realmIds = Object.keys(refs.realms);
+      return {
+        total: sheet.total,
+        affixes: sheet.affixes || {},
+        intervalMs: Number(sheet.intervalMs) || 0,
+        ward: save.roots && save.roots.primary ? save.roots.primary : null,
+        realmIndex: realmIds.indexOf(save.realm.id),
+        realmIds,
+      };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function bestiaryRealmMultiplier(attackerIndex, defenderIndex) {
+    if (!Number.isInteger(attackerIndex) || !Number.isInteger(defenderIndex) || attackerIndex < 0 || defenderIndex < 0) return 1;
+    const difference = attackerIndex - defenderIndex;
+    const table = difference >= 0 ? [1, 1.3, 1.6, 2] : [1, 0.6, 0.3, 0.1];
+    return table[Math.min(table.length - 1, Math.abs(difference))];
+  }
+
+  function bestiaryHitChance(accuracy, evasion) {
+    const acc = Math.max(0, Number(accuracy) || 0);
+    const eva = Math.max(0, Number(evasion) || 0);
+    return Math.max(0.1, Math.min(0.95, acc / Math.max(1, acc + eva)));
+  }
+
+  function bestiaryWardFactor(element, ward) {
+    if (!element || !ward) return 1;
+    if (element === ward) return 0.9;
+    if (BESTIARY_OVERCOME[element] === ward) return 1.15;
+    if (BESTIARY_OVERCOME[ward] === element) return 0.85;
+    if (BESTIARY_GENERATE[element] === ward) return 0.9;
+    return 1;
+  }
+
+  function bestiaryAdvantageFactor(element, ward) {
+    if (!element || !ward) return 1;
+    if (BESTIARY_OVERCOME[element] === ward) return 1.25;
+    if (BESTIARY_OVERCOME[ward] === element) return 0.85;
+    return 1;
+  }
+
+  /**
+   * 按当前角色属性估算普通攻击对打数值。这里只算静态面板：
+   * 不含护体/护盾/技能、怪物精英/稀有强化与战斗内增减益。
+   */
+  function bestiaryPlayerMatch(def, stats, health, attack, defence, player) {
+    if (!player || !player.total) return null;
+    const scale = BESTIARY_DEFENCE_SCALE[stats.realmId] || 50;
+    const enemyRealmIndex = stats.isBoss ? -1 : player.realmIds.indexOf(stats.realmId);
+    const enemyPower = bestiaryRealmMultiplier(enemyRealmIndex, player.realmIndex);
+    const incomingElement = bestiaryWardFactor(def.element, player.ward);
+    const incomingDamage = Math.round(attack * enemyPower * incomingElement * scale / (scale + (Number(player.total.defence) || 0)) * 100) / 100;
+    const incomingHit = bestiaryHitChance(stats.accuracy, player.total.evasion);
+    const incomingDps = stats.intervalMs > 0 ? incomingDamage * incomingHit / (stats.intervalMs / 1000) : 0;
+
+    const affixes = player.affixes || {};
+    const outgoingElement = bestiaryAdvantageFactor(player.ward, def.element);
+    const armorPen = Math.max(0, Number(affixes.armorPen) || 0) / 1000;
+    const elemDmg = player.ward && affixes.elemDmg ? (Number(affixes.elemDmg[player.ward]) || 0) / 1000 : 0;
+    const bossDmg = stats.isBoss ? (Number(affixes.bossDmg) || 0) / 1000 : 0;
+    const outgoingDamage = Math.round(player.total.attack * (1 + elemDmg) * (1 + bossDmg) * outgoingElement * scale / (scale + defence * (1 - armorPen)) * 100) / 100;
+    const outgoingHit = bestiaryHitChance(player.total.accuracy, stats.evasion);
+    const critChance = Math.max(0, (Number(affixes.crit) || 0) / 1000);
+    const outgoingExpected = outgoingDamage * (1 + critChance * 0.35);
+    const targetHealth = Math.max(0, Number(health) || 0);
+    const incomingPerAttack = incomingDamage * incomingHit;
+    return {
+      incomingDamage,
+      incomingHit,
+      incomingDps,
+      outgoingDamage,
+      outgoingHit,
+      outgoingExpected,
+      outgoingPerAttack: outgoingExpected * outgoingHit,
+      critChance,
+      killAttacks: outgoingExpected * outgoingHit > 0 ? Math.ceil(targetHealth / (outgoingExpected * outgoingHit)) : null,
+      surviveAttacks: incomingPerAttack > 0 ? Math.ceil((Number(player.total.health) || 0) / incomingPerAttack) : null,
+    };
+  }
+
+  function bestiaryVisibleHealth(dl) {
+    const labels = dl.querySelectorAll('dt');
+    for (const label of labels) {
+      if (label.textContent.trim() !== '气血') continue;
+      const value = label.nextElementSibling;
+      if (!value) return 0;
+      const match = String(value.textContent || '').replace(/,/g, '').match(/\d+(?:\.\d+)?/);
+      return match ? Number(match[0]) : 0;
+    }
+    return 0;
+  }
+
+  function bestiaryEnhanceFacts(shelf) {
+    if (!dynamicBestiaryData.monstersById) return;
+    const player = bestiaryGetPlayerStats();
+    const kinds = shelf.querySelectorAll('.bestiary-kind');
+    for (const kind of kinds) {
+      const def = dynamicBestiaryData.monstersById[kind.getAttribute('data-kind') || ''];
+      const dl = kind.querySelector('.living-hunt-facts');
+      if (!dl) continue;
+      const health = bestiaryVisibleHealth(dl);
+      const stats = def && health > 0 ? bestiaryStatsFor(def) : null;
+      const nodes = Array.from(dl.querySelectorAll(':scope > [data-tianji-bestiary]'));
+      if (!stats) {
+        nodes.forEach((node) => node.remove());
+        continue;
+      }
+      // 妖兽志的"气血"包含领地加成；用同一条目已显示的气血反推倍率，让攻击/防御与界面口径一致。
+      const factor = stats.health > 0 ? health / stats.health : 1;
+      const attack = Math.round(stats.attack * factor * 10) / 10;
+      const defence = Math.round(stats.defence * factor * 10) / 10;
+      const rows = [
+        ['攻击 / 防御', `${bestiaryFormatNumber(attack, 1)} / ${bestiaryFormatNumber(defence, 1)}`],
+        ['攻击间隔', `${bestiaryFormatNumber(stats.intervalMs / 1000, 2)} 秒（前摇 ${bestiaryFormatNumber(stats.windupMs / 1000, 2)} 秒）`],
+        ['攻击距离', `${bestiaryFormatNumber(stats.range, 2)} 格`],
+        ['移动速度', `游荡 ${bestiaryFormatNumber(stats.roamSpeed, 2)} · 追击 ${bestiaryFormatNumber(stats.chaseSpeed, 2)} 格/秒`],
+        ['命中 / 闪避', `${bestiaryFormatNumber(stats.accuracy, 0)} / ${bestiaryFormatNumber(stats.evasion, 0)}`],
+        ['脱离', `距离 ${bestiaryFormatNumber(stats.leashRange, 0)} 格 · 停战 ${bestiaryFormatNumber(stats.calmMs / 1000, 0)} 秒`],
+        ['重生', stats.isBoss ? '首领不重生' : `${bestiaryFormatNumber(stats.respawnMs / 1000, 0)} 秒`],
+      ];
+      const match = bestiaryPlayerMatch(def, stats, health, attack, defence, player);
+      if (match) {
+        rows[0][1] += ` → 打我约 ${bestiaryFormatNumber(match.incomingDamage, 2)} · 我打它约 ${bestiaryFormatNumber(match.outgoingDamage, 2)}`;
+        rows[1][1] += ` · 对我期望 DPS 约 ${bestiaryFormatNumber(match.incomingDps, 2)}`;
+        rows[4][1] += ` · 对我命中约 ${(match.incomingHit * 100).toFixed(1)}% · 我打它命中约 ${(match.outgoingHit * 100).toFixed(1)}%`;
+        const killText = match.killAttacks == null ? '无法估算击杀攻击数' : `击杀约 ${Math.max(0, match.killAttacks).toLocaleString('zh-CN')} 次攻击`;
+        const surviveText = match.surviveAttacks == null ? '无法估算承伤次数' : `可承受约 ${Math.max(0, match.surviveAttacks).toLocaleString('zh-CN')} 次攻击`;
+        rows.push(['对打估算', `我暴击率 ${(match.critChance * 100).toFixed(1)}% · ${killText} · ${surviveText}（按当前角色属性估算普攻；未计护体、护盾、技能与战内增减益）`]);
+      }
+      if (nodes.length !== rows.length * 2) {
+        nodes.forEach((node) => node.remove());
+        rows.forEach(([label, text]) => {
+          const dt = document.createElement('dt');
+          dt.setAttribute('data-tianji-bestiary', 'combat');
+          dt.textContent = label;
+          const dd = document.createElement('dd');
+          dd.setAttribute('data-tianji-bestiary', 'combat');
+          dd.textContent = text;
+          dl.append(dt, dd);
+        });
+      } else {
+        rows.forEach(([label, text], index) => {
+          const dt = nodes[index * 2];
+          const dd = nodes[index * 2 + 1];
+          if (dt.textContent !== label) dt.textContent = label;
+          if (dd.textContent !== text) dd.textContent = text;
+        });
+      }
+    }
+  }
+
+  function bestiaryEnsureSearch(shelf) {
+    let wrap = shelf.querySelector('.tianji-bestiary-search-wrap');
+    if (!wrap) {
+      wrap = document.createElement('div');
+      wrap.className = 'tianji-bestiary-search-wrap';
+      wrap.setAttribute('data-tianji-bestiary-ui', 'search');
+      const box = document.createElement('div');
+      box.className = 'tianji-bestiary-search-box';
+      const input = document.createElement('input');
+      input.type = 'search';
+      input.placeholder = '搜索妖兽、地点、掉落…';
+      input.setAttribute('aria-label', '搜索妖兽志');
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      input.value = bestiaryQuery;
+      input.addEventListener('input', () => {
+        bestiaryQuery = input.value;
+        bestiaryApplySearch();
+      });
+      const clear = document.createElement('button');
+      clear.type = 'button';
+      clear.className = 'tianji-bestiary-search-clear';
+      clear.textContent = '清除';
+      clear.title = '清除搜索';
+      clear.addEventListener('click', (event) => {
+        event.preventDefault();
+        bestiaryQuery = '';
+        input.value = '';
+        input.focus();
+        bestiaryApplySearch();
+      });
+      box.append(input, clear);
+      const count = document.createElement('span');
+      count.className = 'tianji-bestiary-search-count';
+      wrap.append(box, count);
+      const filter = shelf.querySelector('.bestiary-filter');
+      if (filter && filter.parentNode === shelf) filter.after(wrap);
+      else shelf.prepend(wrap);
+    }
+    const input = wrap.querySelector('input');
+    if (input && input.value !== bestiaryQuery) input.value = bestiaryQuery;
+    const clear = wrap.querySelector('.tianji-bestiary-search-clear');
+    if (clear) clear.hidden = !bestiaryQuery;
+    return wrap;
+  }
+
+  function bestiaryApplySearch() {
+    const shelf = document.querySelector('.bestiary-shelf');
+    if (!shelf) return;
+    const wrap = shelf.querySelector('.tianji-bestiary-search-wrap');
+    if (!wrap) return;
+    const tokens = bestiaryQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    let total = 0;
+    shelf.querySelectorAll('.bestiary-group').forEach((group) => {
+      const heading = group.querySelector('h4');
+      const groupText = String(heading ? heading.textContent : '').toLowerCase();
+      const kinds = group.querySelectorAll('.bestiary-kind');
+      let visible = 0;
+      kinds.forEach((kind) => {
+        total += 1;
+        const haystack = `${kind.getAttribute('data-kind') || ''}\n${kind.textContent || ''}`.toLowerCase();
+        const hit = tokens.length === 0 || tokens.every((token) => groupText.includes(token) || haystack.includes(token));
+        kind.classList.toggle('tianji-bestiary-hidden', !hit);
+        if (hit) {
+          visible += 1;
+          shown += 1;
+        }
+      });
+      group.classList.toggle('tianji-bestiary-hidden', visible === 0);
+    });
+    const count = wrap.querySelector('.tianji-bestiary-search-count');
+    if (count) count.textContent = tokens.length ? `匹配 ${shown} / ${total} 只` : `共 ${total} 只`;
+    const clear = wrap.querySelector('.tianji-bestiary-search-clear');
+    if (clear) clear.hidden = !bestiaryQuery;
+  }
+
+  function bestiaryTick() {
+    const shelf = document.querySelector('.bestiary-shelf');
+    if (!shelf) return;
+    bestiaryEnsureStyle();
+    bestiaryEnhanceFacts(shelf);
+    bestiaryEnsureSearch(shelf);
+    bestiaryApplySearch();
+  }
+
   // ── Warehouse gear compare window ─────────────────────────────
   let gearCompareHoverEl = null;
   let gearCompareLayerEl = null;
@@ -4562,6 +4948,7 @@ const GEAR_SET_DEFS = {
   setInterval(notifyCheckEvents, 2000);
   setInterval(checkCelebrations, 30000);
   setInterval(vaultTick, 800);
+  setInterval(bestiaryTick, 500);
   setInterval(vaultTooltipTick, 400);
   setInterval(gearCompareTick, 180);
   setInterval(marketSortTick, 300);
