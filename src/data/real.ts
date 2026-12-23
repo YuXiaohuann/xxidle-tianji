@@ -54,7 +54,6 @@ export interface RawGameData {
   items: RawItem[];
   works: RawWork[];
   farms: RawFarm[];
-  monsters?: unknown[];
   skills?: unknown[];
   xpTable?: number[];
   /** 游戏导出的全部品质/五行变体商人价，key 为物品 ID。 */

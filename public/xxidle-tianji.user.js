@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.37
+// @version      0.8.38
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），自动读取游戏物品/商人价/配方等静态数据，支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、收获记录坊市对比与利润（打开时按需刷新行情）、队伍近1小时战斗统计、舆图队友坐标与队友离线提醒、天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -32,7 +32,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.37';
+  const SCRIPT_VERSION = '0.8.38';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const GAME_DATA_KEY = 'tianji-game-data-v1';
@@ -361,7 +361,6 @@
     }
 
     var works = null;
-    var monsters = null;
     var farms = null;
     var skills = null;
     var xpTable = null;
@@ -371,9 +370,6 @@
       var first = arr[0];
       if (arr.length >= 30 && isObject(first) && typeof first.id === 'string' && typeof first.skill === 'string' && typeof first.durationMs === 'number' && isObject(first.inputs) && isObject(first.outputs)) {
         if (!works || arr.length > works.length) works = arr;
-      }
-      if (arr.length >= 20 && isObject(first) && typeof first.id === 'string' && typeof first.name === 'string' && typeof first.element === 'string' && first.band !== undefined) {
-        if (!monsters || arr.length > monsters.length) monsters = arr;
       }
       if (arr.length >= 3 && arr.length <= 60 && isObject(first) && typeof first.seed === 'string' && typeof first.growMs === 'number' && typeof first.yield === 'number') {
         var farmsOk = true;
@@ -404,7 +400,6 @@
       items: items,
       works: works,
       farms: farms || [],
-      monsters: monsters || [],
       skills: skills || [],
       xpTable: xpTable || [],
       variantPrices: variantPrices || {},
@@ -519,9 +514,7 @@
     marketItems: new Map(),
     marketMessages: 0,
     marketTaxPercent: null,
-    monsterTuning: null,
     bonuses: null,
-    events: { drops: [], defeat: [], lost: [], bossGrounds: [] },
     types: Object.create(null),
     lastMessageAt: 0,
     sockets: 0,
@@ -959,26 +952,11 @@
       state.marketPending = false;
       state.marketQuotesAt = Date.now();
     }
-    if (data.t === 'monsters') {
-      state.monsterTuning = data.tuning || (data.monsters && data.monsters.tuning) || null;
-    }
-    if (data.t === 'drop_events') {
-      const list = data.events || data.drops || data.list || [];
-      if (Array.isArray(list)) state.events.drops = state.events.drops.concat(list).slice(-80);
-    }
-    if (data.t === 'defeat' || data.t === 'lost') {
-      state.events[data.t] = state.events[data.t].concat([data]).slice(-20);
-    }
-    if (data.t === 'boss_grounds') {
-      const last = data.last;
-      if (last) state.events.bossGrounds = state.events.bossGrounds.concat([last]).slice(-20);
-    }
-
     // 坊市消息通常不是 batch（batch 是世界帧），跳过以降低开销。
     if (data.t !== 'batch' && data.t !== 'market_result') {
       scanMarket(data);
     }
-    if (['welcome', 'game', 'game_patch', 'sect_state', 'market_summary', 'market_depth', 'market_result', 'monsters', 'drop_events', 'defeat', 'lost', 'boss_grounds'].includes(data.t)) {
+    if (['welcome', 'game', 'game_patch', 'sect_state', 'market_summary', 'market_depth', 'market_result'].includes(data.t)) {
       scheduleSnapshotSave();
     }
   }
@@ -1469,8 +1447,6 @@
         marketMessages: state.marketMessages,
         marketTaxPercent: state.marketTaxPercent,
         bonuses: state.bonuses,
-        monsterTuning: state.monsterTuning,
-        combatEvents: state.events,
         marketView: state.marketMessages > 0,
         capturedAt: new Date().toISOString(),
       },

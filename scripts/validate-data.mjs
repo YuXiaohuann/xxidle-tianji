@@ -8,7 +8,6 @@ const fail = (message) => { console.error(`数据校验失败：${message}`); pr
 
 if (!Array.isArray(data.items) || data.items.length !== 527) fail(`基础物品数量异常：${data.items?.length}`);
 if (!Array.isArray(data.works) || data.works.length !== 315) fail(`工作数量异常：${data.works?.length}`);
-if (!Array.isArray(data.monsters) || data.monsters.length !== 106) fail(`妖兽数量异常：${data.monsters?.length}`);
 if (!Array.isArray(data.skills) || data.skills.length !== 17) fail(`百艺数量异常：${data.skills?.length}`);
 if (!Array.isArray(data.xpTable) || data.xpTable.length !== 241) fail(`经验表长度异常：${data.xpTable?.length}`);
 
@@ -31,5 +30,5 @@ if (userScriptVersion && siteScriptVersion && userScriptVersion !== siteScriptVe
 }
 
 if (!process.exitCode) {
-  console.log(`数据校验通过：${data.items.length} 物品 / ${crafted.length} 制作工作 / ${data.monsters.length} 妖兽`);
+  console.log(`数据校验通过：${data.items.length} 物品 / ${crafted.length} 制作工作`);
 }

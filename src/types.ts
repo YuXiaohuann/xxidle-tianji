@@ -209,40 +209,6 @@ export interface GatherTask {
   note?: string;
 }
 
-export interface MonsterDrop {
-  itemId: string;
-  chance: number;
-  min: number;
-  max: number;
-}
-
-export interface Monster {
-  id: string;
-  name: string;
-  level: number;
-  hp: number;
-  attack: number;
-  defense: number;
-  evasion: number;
-  element: 'metal' | 'wood' | 'water' | 'fire' | 'earth' | 'none';
-  xp: number;
-  stones: number;
-  drops: MonsterDrop[];
-  note?: string;
-}
-
-export interface CombatParams {
-  attack: number;
-  defense: number;
-  accuracy: number;
-  evasion: number;
-  critRate: number;
-  critDamage: number;
-  skillMultiplier: number;
-  attackInterval: number;
-  potionCostPerHour: number;
-}
-
 export interface ImportedCharacter {
   gameId?: string;
   name: string;

@@ -1,9 +1,7 @@
 import type {
   Category,
-  CombatParams,
   GatherTask,
   Item,
-  Monster,
   PriceBasis,
   PriceMode,
   PricePoint,
@@ -225,81 +223,5 @@ export function taskEconomics(
     workShare: cycle > 0 ? workCycle / cycle : 1,
     tripShare: cycle > 0 ? tripPerItem / cycle : 0,
     expectedItemsPerHour: (1 / cycle) * 3600,
-  };
-}
-
-export interface CombatEstimate {
-  monster: Monster;
-  hitChance: number;
-  mitigation: number;
-  critMultiplier: number;
-  damagePerHit: number;
-  dps: number;
-  killTime: number;
-  cycleTime: number;
-  killsPerHour: number;
-  dropValue: number;
-  stonesPerKill: number;
-  potionCost: number;
-  profitPerHour: number;
-  xpPerHour: number;
-  drops: Array<{ item?: Item; itemId: string; expected: number; unit: number; subtotal: number }>;
-  incomingPerHour: number;
-  note?: string;
-}
-
-export function combatEstimate(
-  params: CombatParams,
-  monster: Monster,
-  prices: PriceBook,
-  mode: PriceMode,
-  items: Record<string, Item>,
-  priceRules?: PriceRules,
-): CombatEstimate {
-  const outputBasis: PriceBasis = priceRules?.output ?? mode;
-  const missing = priceRules?.missing ?? 'merchant';
-  const hitChance = clamp(0.55 + (params.accuracy - monster.evasion) / 100, 0.35, 0.98);
-  const mitigation = clamp(monster.defense / (monster.defense + 120 + monster.level * 8), 0, 0.85);
-  const critMultiplier = 1 + clamp(params.critRate, 0, 1) * (Math.max(1, params.critDamage) - 1);
-  const damagePerHit = Math.max(1, params.attack * params.skillMultiplier * (1 - mitigation) * critMultiplier);
-  const interval = Math.max(0.3, params.attackInterval);
-  const dps = (damagePerHit * hitChance) / interval;
-  const killTime = monster.hp / Math.max(1, dps);
-  const cycleTime = killTime + 3;
-  const killsPerHour = 3600 / cycleTime;
-  const drops = monster.drops.map((drop) => {
-    const item = items[drop.itemId];
-    const expected = avg(drop.min, drop.max) * drop.chance;
-    const unit = marketUnitPrice(prices, drop.itemId, outputBasis, item?.basePrice ?? 0, missing);
-    return { item, itemId: drop.itemId, expected, unit, subtotal: expected * unit };
-  });
-  const dropValue = drops.reduce((s, x) => s + x.subtotal, 0);
-  const stonesPerKill = monster.stones;
-  const potionCost = (params.potionCostPerHour * cycleTime) / 3600;
-  const profitPerHour = (stonesPerKill + dropValue - potionCost) * killsPerHour;
-  const incomingPerHour =
-    monster.attack *
-    (1 - clamp(params.defense / (params.defense + 150 + monster.level * 10), 0, 0.9)) *
-    hitChance *
-    3600 /
-    Math.max(1, interval);
-  return {
-    monster,
-    hitChance,
-    mitigation,
-    critMultiplier,
-    damagePerHit,
-    dps,
-    killTime,
-    cycleTime,
-    killsPerHour,
-    dropValue,
-    stonesPerKill,
-    potionCost,
-    profitPerHour,
-    xpPerHour: monster.xp * killsPerHour,
-    drops,
-    incomingPerHour,
-    note: monster.note,
   };
 }

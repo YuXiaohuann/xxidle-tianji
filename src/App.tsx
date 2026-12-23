@@ -12,7 +12,6 @@ import {
   RefreshCw,
   SlidersHorizontal,
   Sun,
-  Swords,
   TrendingUp,
   Upload,
   Wrench,
@@ -31,7 +30,6 @@ const Market = lazy(() => import('./pages/Market').then((module) => ({ default: 
 const Crafting = lazy(() => import('./pages/Crafting').then((module) => ({ default: module.Crafting })));
 const Gathering = lazy(() => import('./pages/Gathering').then((module) => ({ default: module.Gathering })));
 const Loadout = lazy(() => import('./pages/Loadout').then((module) => ({ default: module.Loadout })));
-const Combat = lazy(() => import('./pages/Combat').then((module) => ({ default: module.Combat })));
 const DataPage = lazy(() => import('./pages/DataPage').then((module) => ({ default: module.DataPage })));
 import { DAO_GROUPS, SKILL_BY_ID } from './data/seed';
 import { BRIDGE_PROTOCOL, SCRIPT_VERSION, SITE_URL, SITE_VERSION } from './version';
@@ -42,13 +40,12 @@ const NAV = [
   { to: '/crafting', label: '制作', icon: FlaskConical, desc: '丹膳器符利润' },
   { to: '/gathering', label: '采集', icon: Pickaxe, desc: '采集种植饲养收益' },
   { to: '/loadout', label: '配装', icon: Wrench, desc: '工具与收益模拟' },
-  { to: '/combat', label: '战斗', icon: Swords, desc: '狩猎收益估算' },
   { to: '/data', label: '数据', icon: Database, desc: '导入与价格簿' },
 ];
 
 const seenImportIds = new Set<string>();
 const SCRIPT_UPDATE_DISMISS_KEY = 'tianji-script-update-dismissed';
-const SITE_DESCRIPTION = '修仙世界（xxidle）辅助计算站：坊市行情与利润排行、制作/采集/战斗收益、角色存档导入和本地价格历史。所有计算在浏览器本地完成，免费使用。';
+const SITE_DESCRIPTION = '修仙世界（xxidle）辅助计算站：坊市行情与利润排行、制作/采集收益、角色存档导入和本地价格历史。所有计算在浏览器本地完成，免费使用。';
 const SITE_TITLE_SUFFIX = ' · 天机阁 · 修仙世界辅助计算站';
 const BASENAME = import.meta.env.BASE_URL.replace(/\/$/, '') || '/';
 
@@ -615,7 +612,6 @@ export default function App() {
             <Route path="crafting" element={<Crafting />} />
             <Route path="gathering" element={<Gathering />} />
             <Route path="loadout" element={<Loadout />} />
-            <Route path="combat" element={<Combat />} />
             <Route path="data" element={<DataPage />} />
           </Route>
         </Routes>
