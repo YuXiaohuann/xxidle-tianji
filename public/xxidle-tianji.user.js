@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.39
+// @version      0.8.40
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），自动读取游戏物品/商人价/配方等静态数据，支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、收获记录坊市对比与利润（打开时按需刷新行情）、队伍近1小时战斗统计、舆图队友坐标与队友离线提醒、天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -32,7 +32,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.39';
+  const SCRIPT_VERSION = '0.8.40';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const GAME_DATA_KEY = 'tianji-game-data-v1';
@@ -1390,6 +1390,7 @@
       });
     });
     const marketItems = Array.from(state.marketItems.values()).filter((item) => item.name || item.id);
+    const marketCapturedAt = Number(state.marketQuotesAt) || Number(state.marketAt) || Date.now();
     return {
       kind: 'xxidle-tianji',
       version: 1,
@@ -1434,7 +1435,7 @@
             }
           : undefined,
       market: marketItems.length || state.marketFull
-        ? { at: state.marketAt || Date.now(), items: marketItems, full: state.marketFull === true }
+        ? { at: marketCapturedAt, capturedAt: marketCapturedAt, items: marketItems, full: state.marketFull === true }
         : undefined,
       meta: {
         importId: importId || `sync-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -3046,6 +3047,7 @@ const GEAR_SET_DEFS = {
       '.tianji-vault-sort{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 12px;border-bottom:1px solid var(--line,#3a352a);font-size:12px;color:var(--muted,#a89880)}',
       '.tianji-vault-sort .tianji-vault-label{margin-right:4px;color:var(--ink,#eedfbf)}',
       '.tianji-vault-sort .btn.is-on{color:var(--gold,#d6b06b);border-color:var(--gold,#d6b06b);background:rgba(214,176,107,.12)}',
+      '.tianji-vault-sort .tianji-vault-stale{margin-left:4px;color:var(--gold,#d6b06b);font-size:11px}',
       '.warehouse-window .vault-item{position:relative}',
       '.tianji-vault-price{position:absolute;left:2px;top:2px;z-index:3;padding:0 3px;border-radius:3px;background:rgba(15,12,8,.8);color:var(--gold,#d6b06b);font-size:10px;line-height:14px;pointer-events:none;font-variant-numeric:tabular-nums}',
       '.tianji-vault-price.is-merchant-better{color:#ffd98a}',
@@ -3142,8 +3144,7 @@ const GEAR_SET_DEFS = {
     if (!id) return 0;
     const base = vaultBaseItemId(id);
     if (mode === 'buyer' || mode === 'seller') {
-      const map = state.marketItems;
-      const row = map && (map.get(id) || map.get(base));
+      const row = marketRowFor(id);
       if (!row) return 0;
       // buy = 卖方最低价（买入价）；sell = 买方最高价（卖出价）。
       const value = mode === 'buyer' ? row.sell : row.buy;
@@ -3184,6 +3185,14 @@ const GEAR_SET_DEFS = {
     return !at || now - at > MARKET_QUOTES_TTL_MS;
   }
 
+  function marketRowFor(itemId, allowStale = false) {
+    if (!itemId) return null;
+    if (!allowStale && marketQuotesStale()) return null;
+    const base = vaultBaseItemId(itemId);
+    const map = state.marketItems;
+    return map ? (map.get(itemId) || map.get(base)) || null : null;
+  }
+
   function marketManualHint() {
     const at = Number(state.marketQuotesAt) || 0;
     if (!at) return '暂无行情 · 请手动打开一次坊市获取最新行情';
@@ -3219,9 +3228,7 @@ const GEAR_SET_DEFS = {
 
   function vaultMarketLine(itemId) {
     if (!itemId) return '暂无行情 · 请手动打开一次坊市获取最新行情';
-    const base = vaultBaseItemId(itemId);
-    const map = state.marketItems;
-    const row = map && (map.get(itemId) || map.get(base));
+    const row = marketRowFor(itemId, true);
     const hint = marketManualHint();
     if (!row) return hint || '暂无行情 · 请手动打开一次坊市获取最新行情';
     const tax = vaultMarketTax();
@@ -3295,9 +3302,7 @@ const GEAR_SET_DEFS = {
   function vaultMerchantCompare(slot, tax) {
     const id = slot.getAttribute('data-item-id') || '';
     if (!id) return null;
-    const base = vaultBaseItemId(id);
-    const map = state.marketItems;
-    const row = map && (map.get(id) || map.get(base));
+    const row = marketRowFor(id);
     const bid = row ? Number(row.sell) || 0 : 0;
     const merchant = vaultItemUnitPrice(slot, 'merchant');
     const qty = vaultQuantity(slot);
@@ -3409,6 +3414,20 @@ const GEAR_SET_DEFS = {
       button.classList.toggle('is-on', active);
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
+    let stale = bar.querySelector('.tianji-vault-stale');
+    const message = marketQuotesStale()
+      ? (Number(state.marketQuotesAt) ? '行情快照已过期，请手动打开坊市刷新' : '暂无有效行情，请手动打开坊市获取')
+      : '';
+    if (message) {
+      if (!stale) {
+        stale = document.createElement('span');
+        stale.className = 'tianji-vault-stale';
+        bar.appendChild(stale);
+      }
+      if (stale.textContent !== message) stale.textContent = message;
+    } else if (stale) {
+      stale.remove();
+    }
   }
 
   function vaultEnsureBar(win) {

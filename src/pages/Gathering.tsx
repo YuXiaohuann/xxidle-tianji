@@ -10,7 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { useStore, useCatalogMap } from '../store/useStore';
+import { useStore, useCatalogMap, useMarketPrices } from '../store/useStore';
 import { marketUnitPrice, taskEconomics } from '../lib/calc';
 import { adjustQualityWeights, DEFAULT_QUALITY_WEIGHTS, getGatheringBonuses, weightedCatch, type GatheringBonuses } from '../lib/bonuses';
 import { fmt, pct } from '../lib/format';
@@ -139,7 +139,7 @@ type SortKey = 'name' | 'kind' | 'level' | 'profit' | 'xp' | 'rounds';
 
 export function Gathering() {
   const profile = useStore((s) => s.profiles.find((p) => p.id === s.activeProfileId) ?? s.profiles[0]);
-  const prices = useStore((s) => s.prices);
+  const prices = useMarketPrices();
   const settings = useStore((s) => s.settings);
   const sectBlessing = resolveSectBlessing(profile) ?? settings.sectBlessing ?? { type: 'none' as const, value: 0 };
   const artsHallXp = sectArtsHallXpPercent(profile);

@@ -264,6 +264,8 @@ export interface ImportedMarket {
   items: ImportedMarketItem[];
   /** 游戏下发了完整 market_summary；只有完整行情才允许清理本次未出现的旧导入价。 */
   full?: boolean;
+  /** 行情报价实际捕获的时间（毫秒）；旧快照没有该字段时回退 at。 */
+  capturedAt?: number;
 }
 
 export interface SnapshotPayload {

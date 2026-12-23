@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { BrowserRouter, Link, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import {
+  AlertTriangle,
   Database,
   FlaskConical,
   Github,
@@ -18,9 +19,11 @@ import {
   X,
 } from 'lucide-react';
 import clsx from 'clsx';
-import { useStore } from './store/useStore';
+import { useMarketNow, useStore } from './store/useStore';
 import { useUIStore } from './store/useUIStore';
 import { parseSnapshot } from './lib/importer';
+import { isMarketSnapshotStale } from './lib/prices';
+import { dateTime } from './lib/format';
 import { Toasts } from './components/Toasts';
 import { ImportDialog } from './components/ImportDialog';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -237,6 +240,9 @@ function Shell() {
   const activeProfileId = useStore((s) => s.activeProfileId);
   const setActiveProfile = useStore((s) => s.setActiveProfile);
   const lastImport = useStore((s) => s.lastImport);
+  const marketCapturedAt = useStore((s) => s.marketCapturedAt);
+  const marketNow = useMarketNow();
+  const marketStale = isMarketSnapshotStale(marketCapturedAt, marketNow);
   const priceRules = useStore((s) => s.settings.priceRules);
   const setPriceRules = useStore((s) => s.setPriceRules);
   const openImport = useUIStore((s) => s.openImport);
@@ -481,6 +487,9 @@ function Shell() {
           <div className="mt-1 text-[9px] text-muted/65">
             {lastImport ? `上次导入 ${new Date(lastImport.at).toLocaleString('zh-CN', { hour12: false })}` : '尚未同步数据'}
           </div>
+          <div className={`mt-1 text-[9px] ${marketStale ? 'text-gold' : 'text-muted/65'}`}>
+            {marketCapturedAt ? `行情快照 ${dateTime(marketCapturedAt)}${marketStale ? ' · 已过期' : ''}` : '尚无行情快照'}
+          </div>
         </div>
       </aside>
 
@@ -557,6 +566,15 @@ function Shell() {
             >
               ×
             </button>
+          </div>
+        ) : null}
+
+        {marketStale ? (
+          <div className="mx-3 mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-gold/40 bg-gold/[0.08] px-3 py-2 text-[10px] leading-5" role="status">
+            <AlertTriangle size={12} className="flex-none text-gold" />
+            <span className="text-muted">
+              行情快照已过期：上次获取于 <b className="text-ink">{dateTime(marketCapturedAt)}</b>，已超过 5 分钟。当前计算已暂停使用过期坊市价；请手动打开一次游戏里的「坊市」，再点右上角「同步」获取最新行情。
+            </span>
           </div>
         ) : null}
 

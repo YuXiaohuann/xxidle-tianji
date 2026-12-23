@@ -17,7 +17,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { useStore, useCatalog } from '../store/useStore';
+import { useStore, useCatalog, useMarketPrices } from '../store/useStore';
 import { recipeEconomics, taskEconomics } from '../lib/calc';
 import { dateTime, fmt, pct, timeAgo } from '../lib/format';
 import { Card, ItemGlyph, MerchantPriceLegend, PageHeader, PRICE_BASIS_OPTIONS, SortHeader, Stat, Tag } from '../components/ui';
@@ -55,7 +55,7 @@ type Row = {
 
 export function Market() {
   const profile = useStore((s) => s.profiles.find((p) => p.id === s.activeProfileId) ?? s.profiles[0]);
-  const prices = useStore((s) => s.prices);
+  const prices = useMarketPrices();
   const snapshots = useStore((s) => s.snapshots);
   const settings = useStore((s) => s.settings);
   const favorites = useStore((s) => s.favorites);

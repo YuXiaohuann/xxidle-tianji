@@ -100,6 +100,7 @@ const marketItemSchema = z.object({
 
 const marketSchema = z.object({
   at: z.union([z.number(), z.string()]).optional(),
+  capturedAt: z.number().optional(),
   items: z.array(marketItemSchema).optional(),
   full: z.boolean().optional(),
 });
@@ -264,5 +265,8 @@ function normalizeMarket(raw: z.infer<typeof marketSchema>): ImportedMarket {
       sellQty: item.sellQty ?? item.qty,
     });
   });
-  return { at, items, full: raw.full === true };
+  const capturedAt = typeof raw.capturedAt === 'number' && Number.isFinite(raw.capturedAt) && raw.capturedAt > 0
+    ? raw.capturedAt
+    : at;
+  return { at, items, full: raw.full === true, capturedAt };
 }

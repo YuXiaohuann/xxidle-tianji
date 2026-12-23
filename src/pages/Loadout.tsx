@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, RotateCcw, Wrench } from 'lucide-react';
-import { useStore, useCatalog } from '../store/useStore';
+import { useStore, useCatalog, useMarketPrices } from '../store/useStore';
 import { DEFAULT_QUALITY_WEIGHTS, adjustQualityWeights, getGatheringBonuses, weightedCatch } from '../lib/bonuses';
 import { taskEconomics } from '../lib/calc';
 import { buildItemMap } from '../lib/catalog';
@@ -113,7 +113,7 @@ function computeEntries(
 
 export function Loadout() {
   const profile = useStore((s) => s.profiles.find((p) => p.id === s.activeProfileId) ?? s.profiles[0]);
-  const prices = useStore((s) => s.prices);
+  const prices = useMarketPrices();
   const settings = useStore((s) => s.settings);
   const items = useCatalog();
   const itemMap = useMemo(() => buildItemMap(items), [items]);

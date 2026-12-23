@@ -11,7 +11,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { useStore, useCatalog } from '../store/useStore';
+import { useStore, useCatalog, useMarketPrices } from '../store/useStore';
 import { inputPriceBasis, recipeEconomics } from '../lib/calc';import { fmt, pct } from '../lib/format';
 import { Card, CopyText, InfoLine, ItemGlyph, MerchantPriceLegend, PageHeader, PRICE_BASIS_OPTIONS, SortHeader, Stat, Tag } from '../components/ui';
 import { RECIPES, SKILL_BY_ID } from '../data/seed';
@@ -25,7 +25,7 @@ type CraftSort = 'name' | 'skill' | 'level' | 'cost' | 'profit' | 'profitHour' |
 
 export function Crafting() {
   const profile = useStore((s) => s.profiles.find((p) => p.id === s.activeProfileId) ?? s.profiles[0]);
-  const prices = useStore((s) => s.prices);
+  const prices = useMarketPrices();
   const settings = useStore((s) => s.settings);
   const sectBlessing = resolveSectBlessing(profile) ?? settings.sectBlessing ?? { type: 'none' as const, value: 0 };
   const artsHallXp = sectArtsHallXpPercent(profile);

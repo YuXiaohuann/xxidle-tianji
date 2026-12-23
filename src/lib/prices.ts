@@ -1,5 +1,42 @@
 import type { PriceBasis, PriceMode, PricePoint } from '../types';
 
+/** 坊市快照超过这个时间就不再当成当前行情使用。 */
+export const MARKET_SNAPSHOT_TTL_MS = 5 * 60 * 1000;
+
+export function marketSnapshotAgeMs(capturedAt: number | null | undefined, now = Date.now()): number | null {
+  const at = Number(capturedAt) || 0;
+  if (!(at > 0)) return null;
+  return Math.max(0, now - at);
+}
+
+export function isMarketSnapshotStale(capturedAt: number | null | undefined, now = Date.now()): boolean {
+  const age = marketSnapshotAgeMs(capturedAt, now);
+  return age != null && age > MARKET_SNAPSHOT_TTL_MS;
+}
+
+/**
+ * 过期快照里的导入行情不再参与计算；手动维护的价格和自定义价保留。
+ * 页面计算统一通过 useMarketPrices() 取这里的结果。
+ */
+export function effectiveMarketPrices(
+  prices: Record<string, PricePoint>,
+  capturedAt: number | null | undefined,
+  now = Date.now(),
+): Record<string, PricePoint> {
+  if (!isMarketSnapshotStale(capturedAt, now)) return prices;
+  const next: Record<string, PricePoint> = {};
+  Object.entries(prices).forEach(([id, price]) => {
+    if (price.source === 'import') {
+      if (price.custom != null) {
+        next[id] = { itemId: id, custom: price.custom, updatedAt: price.updatedAt, source: 'manual' };
+      }
+      return;
+    }
+    next[id] = price;
+  });
+  return next;
+}
+
 export function isTradeUnreliable(price: PricePoint | null | undefined): boolean {
   if (!price) return true;
   if (price.source !== 'import') return false;

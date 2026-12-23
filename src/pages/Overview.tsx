@@ -18,7 +18,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { useStore, useCatalogMap } from '../store/useStore';
+import { useStore, useCatalogMap, useMarketPrices } from '../store/useStore';
 import { inputPriceBasis, recipeEconomics, taskEconomics } from '../lib/calc';
 import { isTradeUnreliable, usesMerchantFallback } from '../lib/prices';
 import type { Item } from '../types';
@@ -32,7 +32,9 @@ type OverviewSort = 'name' | 'kind' | 'skill' | 'profit' | 'margin' | 'xp';
 
 export function Overview() {
   const profile = useStore((s) => s.profiles.find((p) => p.id === s.activeProfileId) ?? s.profiles[0]);
-  const prices = useStore((s) => s.prices);
+  const allPrices = useStore((s) => s.prices);
+  const prices = useMarketPrices();
+  const marketCapturedAt = useStore((s) => s.marketCapturedAt);
   const snapshots = useStore((s) => s.snapshots);
   const settings = useStore((s) => s.settings);
   const favorites = useStore((s) => s.favorites);
@@ -405,12 +407,13 @@ export function Overview() {
           <Card title="数据状态" subtitle="本地计算，无后端">
             <div className="space-y-2 text-[11px]">
               <div className="flex items-center justify-between"><span className="text-muted">角色</span><span>{profile.source === 'demo' ? '示例' : '已导入'}</span></div>
-              <div className="flex items-center justify-between"><span className="text-muted">价格簿</span><span>{Object.keys(prices).length} 项</span></div>
+              <div className="flex items-center justify-between"><span className="text-muted">价格簿</span><span>{Object.keys(allPrices).length} 项</span></div>
               <div className="flex items-center justify-between"><span className="text-muted">历史快照</span><span>{snapshots.length} 份</span></div>
+              <div className="flex items-center justify-between"><span className="text-muted">行情快照</span><span>{marketCapturedAt ? dateTime(marketCapturedAt) : '—'}</span></div>
               <div className="flex items-center justify-between"><span className="text-muted">上次导入</span><span>{lastImport ? dateTime(lastImport.at) : '—'}</span></div>
             </div>
             <div className="mt-3 rounded-lg border border-gold/20 bg-gold/[0.05] p-2.5 text-[10px] leading-4 text-muted">
-              <span className="text-gold">提示：</span>行情来自你主动导入的坊市快照，不是全服实时行情。价格过期后，利润会偏离实际。
+              <span className="text-gold">提示：</span>行情来自你主动导入的坊市快照，不是全服实时行情。快照超过 5 分钟未更新时，会暂停使用过期坊市价并提醒你手动打开坊市。
             </div>
           </Card>
         </div>

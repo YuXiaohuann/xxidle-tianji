@@ -10,12 +10,13 @@ import {
   Upload,
   UserRound,
 } from 'lucide-react';
-import { useStore, useCatalog } from '../store/useStore';
+import { useStore, useCatalog, useMarketNow } from '../store/useStore';
 import { useUIStore } from '../store/useUIStore';
 import { dateTime, fmt, timeAgo } from '../lib/format';
 import { Card, EmptyState, PageHeader, Segmented, SortHeader, Tag } from '../components/ui';
 import { CATEGORY_META, CATEGORY_ORDER, REALMS, SKILLS, realmName } from '../data/seed';
 import { QUALITY_LABEL } from '../lib/items';
+import { isMarketSnapshotStale } from '../lib/prices';
 import { xpForLevel } from '../lib/skills';
 import { resolveSectBlessing } from '../lib/sect';
 import { useSort } from '../lib/useSort';
@@ -59,6 +60,9 @@ export function DataPage() {
   const clearSnapshots = useStore((s) => s.clearSnapshots);
   const snapshots = useStore((s) => s.snapshots);
   const lastImport = useStore((s) => s.lastImport);
+  const marketCapturedAt = useStore((s) => s.marketCapturedAt);
+  const marketNow = useMarketNow();
+  const marketStale = isMarketSnapshotStale(marketCapturedAt, marketNow);
   const items = useCatalog();
   const openImport = useUIStore((s) => s.openImport);
   const pushToast = useUIStore((s) => s.pushToast);
@@ -351,7 +355,7 @@ export function DataPage() {
                         <td className="text-right">
                           <input className="price-edit" type="number" min={0} placeholder="—" value={price?.custom ?? ''} onChange={(e) => setPrice(item.id, { custom: e.target.value === '' ? undefined : Number(e.target.value) })} />
                         </td>
-                        <td><Tag tone={price?.source === 'import' ? 'jade' : price?.source === 'manual' ? 'gold' : 'default'}>{price?.source === 'import' ? '导入' : price?.source === 'manual' ? '手动' : '商人'}</Tag></td>
+                        <td><Tag tone={price?.source === 'import' ? 'jade' : price?.source === 'manual' ? 'gold' : 'default'}>{price?.source === 'import' ? (marketStale ? '导入 · 已过期' : '导入') : price?.source === 'manual' ? '手动' : '商人'}</Tag></td>
                       </tr>
                     );
                   })}
@@ -374,7 +378,7 @@ export function DataPage() {
               <div className="flex items-center gap-2 text-[12px] text-ink"><Database size={14} className="text-jade" /> 天机阁同步脚本</div>
               <p className="mt-1 text-[10px] leading-5 text-muted">
                 安装到 Tampermonkey / Violentmonkey 后，在 xxidle 游戏中点右上角「天机阁」按钮。
-                脚本会捕获角色存档与坊市行情，点「同步到天机阁」会自动打开本站并导入。
+                脚本会捕获角色存档与坊市行情；在游戏里手动打开一次坊市后，回到天机阁点「从游戏同步」。
               </p>
               <div className="mt-2 flex gap-2">
                 <a className="btn btn-sm btn-primary" href="/xxidle-tianji.user.js" download><Download size={12} /> 下载脚本</a>
@@ -388,6 +392,7 @@ export function DataPage() {
                 <div className="flex justify-between"><span className="text-muted">角色</span><span>{lastImport?.character ? '已同步' : '未同步'}</span></div>
                 <div className="flex justify-between"><span className="text-muted">行情</span><span>{lastImport?.marketCount ? `${lastImport.marketCount} 条` : '未同步'}</span></div>
                 <div className="flex justify-between"><span className="text-muted">最近</span><span>{lastImport ? dateTime(lastImport.at) : '—'}</span></div>
+                <div className="flex justify-between"><span className="text-muted">行情快照</span><span>{marketCapturedAt ? `${dateTime(marketCapturedAt)}${marketStale ? '（已过期）' : ''}` : '—'}</span></div>
                 <div className="flex justify-between"><span className="text-muted">价格快照</span><span>{snapshots.length} 份</span></div>
               </div>
             </div>

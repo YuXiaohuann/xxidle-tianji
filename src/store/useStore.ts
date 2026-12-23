@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type {
@@ -19,6 +19,7 @@ import {
   realmName,
 } from '../data/seed';
 import { buildItemMap } from '../lib/catalog';
+import { effectiveMarketPrices } from '../lib/prices';
 import {
   QUALITY_LABEL,
   guessCategory,
@@ -56,6 +57,8 @@ interface StoreState {
   settings: Settings;
   customItems: Item[];
   lastImport: { at: number; name?: string; marketCount: number; character: boolean } | null;
+  /** 最近一次导入的行情报价实际捕获时间；0 表示没有带时间的坊市快照。 */
+  marketCapturedAt: number;
 
   setTheme: (theme: 'dark' | 'light') => void;
   setPriceMode: (mode: PriceMode) => void;
@@ -140,6 +143,7 @@ export const useStore = create<StoreState>()(
       settings: initialSettings,
       customItems: [],
       lastImport: null,
+      marketCapturedAt: 0,
 
       setTheme: (theme) => set((s) => ({ settings: { ...s.settings, theme } })),
       setPriceMode: (priceMode) => set({ settings: { ...get().settings, priceMode } }),
@@ -273,6 +277,7 @@ export const useStore = create<StoreState>()(
         let snapshots = s.snapshots.slice();
         let marketCount = 0;
         let snapshotAdded = false;
+        let marketCapturedAt = s.marketCapturedAt || 0;
         const updatedPriceIds = new Set<string>();
 
         const importedMarket = payload.market;
@@ -282,7 +287,8 @@ export const useStore = create<StoreState>()(
           const catalog = [...ITEMS, ...customItems];
           const catalogMap = new Map(catalog.map((item) => [item.id, item]));
           const snapshotPrices: PriceSnapshot['prices'] = {};
-          const at = importedMarket.at || Date.now();
+          const at = importedMarket.capturedAt || importedMarket.at || Date.now();
+          marketCapturedAt = at;
 
           const entries = importedMarket.items
             .map((market) => {
@@ -421,6 +427,7 @@ export const useStore = create<StoreState>()(
           prices,
           customItems,
           snapshots,
+          marketCapturedAt,
           settings: taxRate == null ? s.settings : { ...s.settings, taxRate },
           lastImport: {
             at: Date.now(),
@@ -443,11 +450,12 @@ export const useStore = create<StoreState>()(
           settings: initialSettings,
           customItems: [],
           lastImport: null,
+          marketCapturedAt: 0,
         }),
     }),
     {
       name: 'tianji-store-v1',
-      version: 9,
+      version: 10,
       storage: createJSONStorage(() => safeStorage),
       migrate: (persisted, version) => {
         const state = persisted as {
@@ -459,6 +467,7 @@ export const useStore = create<StoreState>()(
           activeProfileId?: string;
           favorites?: string[];
           lastImport?: unknown;
+          marketCapturedAt?: number;
         } | undefined;
         if (!state) return state as never;
         const next = { ...state } as Record<string, unknown>;
@@ -524,6 +533,16 @@ export const useStore = create<StoreState>()(
           next.favorites = state.favorites ?? [];
           next.lastImport = profiles.length ? state.lastImport : null;
         }
+        if (version < 10) {
+          const existing = typeof state.marketCapturedAt === 'number' && Number.isFinite(state.marketCapturedAt)
+            ? state.marketCapturedAt
+            : 0;
+          const migratedPrices = (next.prices as Record<string, PricePoint> | undefined) ?? state.prices ?? {};
+          const fallback = Object.values(migratedPrices).reduce((latest, price) => (
+            price.source === 'import' ? Math.max(latest, Number(price.updatedAt) || 0) : latest
+          ), 0);
+          next.marketCapturedAt = existing || fallback;
+        }
         return next as never;
       },
       partialize: (s) => ({
@@ -535,6 +554,7 @@ export const useStore = create<StoreState>()(
         settings: s.settings,
         customItems: s.customItems,
         lastImport: s.lastImport,
+        marketCapturedAt: s.marketCapturedAt,
       }),
     },
   ),
@@ -548,4 +568,28 @@ export function useCatalog(): Item[] {
 export function useCatalogMap(): Record<string, Item> {
   const catalog = useCatalog();
   return useMemo(() => buildItemMap(catalog), [catalog]);
+}
+
+/** 定期更新当前时间，让超过 5 分钟的行情能在已经打开的页面上自动降级并提示。 */
+export function useMarketNow(): number {
+  const marketCapturedAt = useStore((s) => s.marketCapturedAt);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    setNow(Date.now());
+    if (!marketCapturedAt) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 15000);
+    return () => window.clearInterval(timer);
+  }, [marketCapturedAt]);
+  return now;
+}
+
+/** 所有页面计算统一使用的行情：过期快照的导入价被剔除，手动价格仍保留。 */
+export function useMarketPrices(): Record<string, PricePoint> {
+  const prices = useStore((s) => s.prices);
+  const marketCapturedAt = useStore((s) => s.marketCapturedAt);
+  const now = useMarketNow();
+  return useMemo(
+    () => effectiveMarketPrices(prices, marketCapturedAt, now),
+    [prices, marketCapturedAt, now],
+  );
 }
