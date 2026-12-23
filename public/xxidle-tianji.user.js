@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.38
+// @version      0.8.39
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），自动读取游戏物品/商人价/配方等静态数据，支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、收获记录坊市对比与利润（打开时按需刷新行情）、队伍近1小时战斗统计、舆图队友坐标与队友离线提醒、天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -32,7 +32,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.38';
+  const SCRIPT_VERSION = '0.8.39';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const GAME_DATA_KEY = 'tianji-game-data-v1';
@@ -933,10 +933,8 @@
     if (data.t === 'game' || data.t === 'game_patch') noteTaskFrame();
     if (data.t === 'sect_state' && data.state) state.sect = data.state;
     if (data.t === 'notice') {
-      if (data.text) updateGuardFromText(data.text);
       if (data.celebration) scheduleCelebrationCheck();
     }
-    if (data.t === 'chat_message' && data.message) handleIncomingChat(data.message);
     if (data.t === 'market_summary') {
       ingestMarketRows(data.rows, data.full === true);
       state.marketQuotesAt = Date.now();
@@ -2392,9 +2390,7 @@
   const FARM_SEEN_KEY = 'tianji-farm-seen-v1';
   const CELEBRATION_SEEN_KEY = 'tianji-celebration-seen-v1';
   const CELEBRATION_TIERS = { 1: '同喜喜帖', 2: '九州礼花', 3: '万仙天灯' };
-  const GUARD_REMAINING_KEY = 'tianji-guard-remaining-v1';
-  const GUARD_DAILY_LIMIT = 3;
-  const NOTIFY_DEFAULTS = { idle: true, idleSeconds: 60, farm: true, farmThreshold: 1, celebration: true, tribulation: true, teammateOffline: true, teammateOfflineMinutes: 10, wornTooltip: true };
+  const NOTIFY_DEFAULTS = { idle: true, idleSeconds: 60, farm: true, farmThreshold: 1, celebration: true, teammateOffline: true, teammateOfflineMinutes: 10, wornTooltip: true };
   let notifySettings = notifyReadSettings();
   let notifyStyleReady = false;
   let idleSince = 0;
@@ -2402,58 +2398,6 @@
   let farmSeen = loadFarmSeen();
   let celebrationBusy = false;
   let celebrationTimer = 0;
-  let guardDay = '';
-  let guardRemaining = loadGuardRemaining();
-  const chatSeen = new Set();
-  let chatInitialized = false;
-
-  function gameDayKey() {
-    const serverTime = state.welcome && Number(state.welcome.serverTime)
-      ? Number(state.welcome.serverTime)
-      : Date.now();
-    const day = new Date(serverTime - 5 * 3600 * 1000);
-    return `${day.getUTCFullYear()}-${day.getUTCMonth() + 1}-${day.getUTCDate()}`;
-  }
-
-  function loadGuardRemaining() {
-    guardDay = gameDayKey();
-    try {
-      const raw = JSON.parse(localStorage.getItem(GUARD_REMAINING_KEY) || '{}');
-      if (raw.day !== guardDay) return GUARD_DAILY_LIMIT;
-      const value = Number(raw.remaining);
-      return Number.isFinite(value) ? Math.max(0, Math.min(GUARD_DAILY_LIMIT, value)) : GUARD_DAILY_LIMIT;
-    } catch (e) {
-      return GUARD_DAILY_LIMIT;
-    }
-  }
-
-  function saveGuardRemaining() {
-    try {
-      localStorage.setItem(GUARD_REMAINING_KEY, JSON.stringify({ day: guardDay, remaining: guardRemaining }));
-    } catch (e) { /* ignore */ }
-  }
-
-  function ensureGuardDay() {
-    const day = gameDayKey();
-    if (day === guardDay) return;
-    guardDay = day;
-    guardRemaining = GUARD_DAILY_LIMIT;
-    saveGuardRemaining();
-    updateNotifyTribulationPanel();
-  }
-
-  function updateGuardRemaining(value) {
-    const next = Math.max(0, Math.min(GUARD_DAILY_LIMIT, Math.floor(Number(value) || 0)));
-    if (next === guardRemaining) return;
-    guardRemaining = next;
-    saveGuardRemaining();
-    updateNotifyTribulationPanel();
-  }
-
-  function updateGuardFromText(text) {
-    const match = String(text || '').match(/今日剩\s*(\d+)\s*次/);
-    if (match) updateGuardRemaining(Number(match[1]));
-  }
 
   function loadFarmSeen() {
     try {
@@ -2494,7 +2438,6 @@
         farm: raw.farm !== false,
         farmThreshold: Math.max(1, Math.min(99, Math.floor(Number(raw.farmThreshold) || 1))),
         celebration: raw.celebration !== false,
-        tribulation: raw.tribulation !== false,
         teammateOffline: raw.teammateOffline !== false,
         teammateOfflineMinutes: Math.max(1, Math.min(1440, Math.floor(Number(raw.teammateOfflineMinutes) || 10))),
         wornTooltip: raw.wornTooltip !== false,
@@ -2577,12 +2520,12 @@
       }
       if (statusEl) statusEl.textContent = `浏览器通知：${permission === 'granted' ? '已允许' : permission === 'denied' ? '已拒绝' : '未授权'}`;
       if (permission === 'granted') {
-        notifySend('天机阁 · 测试通知', '通知功能正常，静候、灵田成熟、喜帖、道友渡劫和队友离线会按设置提醒。', 'test');
+        notifySend('天机阁 · 测试通知', '通知功能正常，静候、灵田成熟、喜帖和队友离线会按设置提醒。', 'test');
       }
       return;
     }
     if (notifyHasGm()) {
-      const sent = notifySend('天机阁 · 测试通知', '通知功能正常，静候、灵田成熟、喜帖、道友渡劫和队友离线会按设置提醒。', 'test');
+      const sent = notifySend('天机阁 · 测试通知', '通知功能正常，静候、灵田成熟、喜帖和队友离线会按设置提醒。', 'test');
       if (statusEl) statusEl.textContent = sent ? '已通过脚本管理器发送' : '通知发送失败';
       return;
     }
@@ -2606,13 +2549,6 @@
       '.tianji-notify-list input{width:15px;height:15px;margin-top:2px;accent-color:var(--jade,#5eead4)}',
       '.tianji-notify-threshold{display:flex;align-items:center;gap:6px;margin:-4px 0 0 24px;font-size:12px;color:var(--muted,#a89880)}',
       '.tianji-notify-threshold input{width:58px;height:28px;padding:0 6px;text-align:right;border:1px solid var(--line,#3a352a);border-radius:5px;background:var(--panel2,#1b1811);color:var(--ink,#eedfbf)}',
-      '.tianji-notify-guard{margin:-4px 0 4px;font-size:12px;color:var(--muted,#a89880)}',
-      '.tianji-notify-guard input{width:44px;height:26px;margin:0 4px;padding:0 4px;text-align:center;border:1px solid var(--line,#3a352a);border-radius:5px;background:var(--panel2,#1b1811);color:var(--ink,#eedfbf)}',
-      '.tianji-notify-guard-note{margin:0 0 10px;font-size:11px;line-height:1.5;color:var(--muted,#a89880)}',
-      '.tianji-notify-tribulation-list{display:grid;gap:4px;margin-bottom:12px;font-size:12px}',
-      '.tianji-notify-tribulation-item{line-height:1.6;color:var(--ink,#eedfbf)}',
-      '.tianji-notify-tribulation-item b{color:var(--jade,#5eead4);font-weight:500}',
-      '.tianji-notify-tribulation-empty{font-size:12px;color:var(--muted,#a89880)}',
       '.tianji-notify-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}',
       '.tianji-notify-actions [data-notify-status]{font-size:11px;color:var(--muted,#a89880)}',
       '.tianji-notify-divider{height:1px;margin:16px 0 12px;background:var(--line-dim,#3a352a)}',
@@ -2680,17 +2616,6 @@
         notifySaveSettings();
       });
     }
-    updateNotifyTribulationPanel();
-    const guardInput = panel.querySelector('[data-guard-input]');
-    if (guardInput) {
-      guardInput.addEventListener('change', () => {
-        const value = Math.max(0, Math.min(GUARD_DAILY_LIMIT, Math.floor(Number(guardInput.value) || 0)));
-        guardInput.value = String(value);
-        guardRemaining = value;
-        saveGuardRemaining();
-        updateNotifyTribulationPanel();
-      });
-    }
     const permissionButton = panel.querySelector('[data-notify-permission]');
     if (permissionButton) {
       if (!('Notification' in page)) {
@@ -2753,13 +2678,9 @@
         '  <label><input type="checkbox" data-notify="farm"><span><b>灵田成熟</b><small>成熟灵田达到设定块数时提醒</small></span></label>',
         '  <label class="tianji-notify-threshold">成熟 <input type="number" min="1" max="99" step="1" data-notify-threshold> 块时提醒</label>',
         '  <label><input type="checkbox" data-notify="celebration"><span><b>喜帖 / 礼花</b><small>道友发放新喜帖、礼花或天灯时提醒</small></span></label>',
-        '  <label><input type="checkbox" data-notify="tribulation"><span><b>道友渡劫</b><small>聊天含坐标和「渡劫」，且今日护法次数未用完时提醒</small></span></label>',
         '  <label><input type="checkbox" data-notify="teammateOffline"><span><b>队友离线</b><small>队友超过设定时间没有获取到坐标时通过 Windows 通知提醒</small></span></label>',
         '  <label class="tianji-notify-threshold">超过 <input type="number" min="1" max="1440" step="1" data-teammate-timeout-minutes> 分钟未获取到坐标时提醒</label>',
         '</div>',
-        '<div class="tianji-notify-guard">今日护法剩余：<input type="number" min="0" max="3" step="1" data-guard-input> 次</div>',
-        '<div class="tianji-notify-guard-note">游戏只在护法结算时给出剩余次数；初始值可能不准，可手动修正，之后结算会自动同步。</div>',
-        '<div class="tianji-notify-tribulation-list" data-tribulation-list></div>',
         '<div class="tianji-notify-actions">',
         '  <button type="button" class="btn" data-notify-test>发送测试通知</button>',
         '  <button type="button" class="btn" data-notify-permission>允许通知</button>',
@@ -2830,8 +2751,9 @@
     if (!notifySettings.celebration || celebrationBusy) return;
     celebrationBusy = true;
     try {
-      const token = (page.localStorage && page.localStorage.getItem('xiuxian.token'))
+      const token = (page.localStorage && (page.localStorage.getItem('xiuxian.token') || page.localStorage.getItem('xiuxian.guest.token')))
         || localStorage.getItem('xiuxian.token')
+        || localStorage.getItem('xiuxian.guest.token')
         || '';
       if (!token) return;
       const response = await fetch('/api/jade/celebrations', {
@@ -2841,8 +2763,23 @@
       if (!response.ok) return;
       const data = await response.json();
       const active = Array.isArray(data.active) ? data.active : [];
-      const selfId = state.welcome && state.welcome.selfId != null ? String(state.welcome.selfId) : '';
-      const claimable = active.filter((item) => item && !item.claimed && String(item.senderId) !== selfId);
+      const welcome = state.welcome || {};
+      const selfRef = welcome.selfId != null
+        ? welcome.selfId
+        : welcome.account && welcome.account.id != null
+          ? welcome.account.id
+          : welcome.self && welcome.self.id;
+      const selfId = selfRef != null ? String(selfRef) : '';
+      const now = Date.now();
+      // 与客户端 yT() 的沾喜资格一致：今日次数未满，喜帖未过期、未领完且不是自己发的。
+      const dailyLimitReached = Number(data.claimedToday) >= Number(data.dailyLimit);
+      const claimable = dailyLimitReached
+        ? []
+        : active.filter((item) => item
+          && !item.claimed
+          && item.expiresAt > now
+          && item.packetsClaimed < item.packetsTotal
+          && String(item.senderId) !== selfId);
       const seen = loadCelebrationSeen();
       const fresh = claimable.filter((item) => !seen.includes(String(item.id)));
       if (!fresh.length) return;
@@ -2859,78 +2796,6 @@
     } finally {
       celebrationBusy = false;
     }
-  }
-
-  function updateNotifyTribulationPanel() {
-    const panel = document.querySelector('#tianji-notify-panel');
-    if (!panel) return;
-    const guard = panel.querySelector('[data-guard-input]');
-    if (guard && document.activeElement !== guard) guard.value = String(guardRemaining);
-    const list = panel.querySelector('[data-tribulation-list]');
-    if (!list) return;
-    list.textContent = '';
-    const items = (state.tribulationMessages || []).slice(-5).reverse();
-    if (!items.length) {
-      const empty = document.createElement('div');
-      empty.className = 'tianji-notify-tribulation-empty';
-      empty.textContent = '暂无匹配的渡劫消息';
-      list.appendChild(empty);
-      return;
-    }
-    for (const item of items) {
-      const row = document.createElement('div');
-      row.className = 'tianji-notify-tribulation-item';
-      const from = document.createElement('b');
-      from.textContent = item.from || '道友';
-      row.appendChild(from);
-      row.appendChild(document.createTextNode(`：${item.text}`));
-      list.appendChild(row);
-    }
-  }
-
-  function checkTribulation(from, text) {
-    if (!notifySettings.tribulation || guardRemaining <= 0) return;
-    if (!from || from === '系统') return;
-    if (!text.includes('渡劫')) return;
-    if (!/\d{1,3}\s*[,，]\s*\d{1,3}/.test(text)) return;
-    const self = state.welcome && state.welcome.account && state.welcome.account.name;
-    if (self && from === self) return;
-    const message = { from, text, at: Date.now() };
-    state.tribulationMessages = [...(state.tribulationMessages || []), message].slice(-10);
-    notifySend('天机阁 · 道友渡劫', `${from}：${text}（护法剩 ${guardRemaining} 次）`, 'tribulation');
-    updateNotifyTribulationPanel();
-  }
-
-  function handleIncomingChat(message) {
-    if (!message || typeof message !== 'object') return;
-    const from = String(message.from || message.name || message.senderName || '');
-    const text = String(message.text || '');
-    const id = message.id != null ? String(message.id) : '';
-    updateGuardFromText(text);
-    if (id) {
-      if (chatSeen.has(id)) return;
-      chatSeen.add(id);
-    }
-    checkTribulation(from, text);
-  }
-
-  function scanChat() {
-    ensureGuardDay();
-    const lines = document.querySelectorAll('.chat-log .chat-line');
-    if (!lines.length) return;
-    const first = !chatInitialized;
-    for (const line of lines) {
-      const id = line.getAttribute('data-chat-message');
-      if (!id || chatSeen.has(id)) continue;
-      const textEl = line.querySelector('.chat-text');
-      const fromEl = line.querySelector('.chat-from');
-      const text = textEl ? textEl.textContent || '' : '';
-      const from = fromEl ? fromEl.textContent || '' : '';
-      updateGuardFromText(line.textContent || text);
-      chatSeen.add(id);
-      if (!first) checkTribulation(from, text);
-    }
-    chatInitialized = true;
   }
 
   // ── Warehouse price sort ─────────────────────────────────────
@@ -4677,7 +4542,6 @@ const GEAR_SET_DEFS = {
   setInterval(notifyEnsureTab, 800);
   setInterval(notifyCheckEvents, 2000);
   setInterval(checkCelebrations, 30000);
-  setInterval(scanChat, 1000);
   setInterval(vaultTick, 800);
   setInterval(vaultTooltipTick, 400);
   setInterval(gearCompareTick, 180);

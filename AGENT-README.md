@@ -6,7 +6,7 @@
 当前基线（以 `src/version.ts` 和用户脚本头为准）：
 
 - 站点版本：`0.3.11`
-- 用户脚本版本：`0.8.38`
+- 用户脚本版本：`0.8.39`
 - 桥接协议：`1`
 
 ## 1. 先做这三件事
@@ -219,7 +219,8 @@ xxidle.com 游戏标签页
 - 注入 UI 在用户脚本的 Shadow DOM 中；游戏内「设置」新增的「通知」页签由脚本动态注入，默认设置、阈值、开关都在脚本的通知分区。「装备显示」里的「佩戴装备附窗」开关复用通知页签的 `data-notify="wornTooltip"` 复选框，与通知设置一起存 `localStorage` 的 `tianji-notify-settings-v1`，旧配置缺省为 `true`；关闭时 `gearCompareTick` 只隐藏附窗，不影响游戏原生浮窗。若调整通知页签布局，保留该开关分组在通知设置之后。
 - 通知必须继续使用浏览器页面通知（`new Notification(...)` 风格，带 icon/tag/silent 等），仅在浏览器不支持时兜底；不要引入 `GM_notification` 作为主路径。
 - 断线/隐身仓库/聊天折叠等场景会让 DOM 扫描拿不到事件；聊天使用 `chat_message` WebSocket 帧作为提醒来源，不要只依赖 `.chat-line`。
-- 测试清单：脚本实际安装并刷新游戏；打开/关闭设置面板；发测试通知（需浏览器通知权限）；分别验证角色静候（默认 60 秒，可配置）、灵田成熟阈值、喜帖/礼花、道友渡劫（含坐标和「渡劫」且今日护法未用完；显示发送人/内容；护法次数可手动修正并在结算时同步）。
+- 测试清单：脚本实际安装并刷新游戏；打开/关闭设置面板；发测试通知（需浏览器通知权限）；分别验证角色静候（默认 60 秒，可配置）、灵田成熟阈值、喜帖/礼花、队友离线。
+- 喜帖/礼花提醒（2026-12-23 对齐客户端）：`GET /api/jade/celebrations`，token 读 `xiuxian.token`，没有时回退 `xiuxian.guest.token`；只有 `claimedToday < dailyLimit` 才继续筛选。与客户端 `yT()` 一致，待领条件为 `!claimed && expiresAt > now && packetsClaimed < packetsTotal && senderId !== 自己的 id`（self id 取 `state.welcome.selfId`，回退 `welcome.account.id` / `welcome.self.id`）。过期、已领完、今日次数已满和自己发的喜帖不提醒。每 30 秒轮询并监听 `notice.celebration`，通知发送成功后才把 claimable 的 ID 写入 `CELEBRATION_SEEN_KEY`。道友渡劫提醒与今日护法剩余/聊天扫描已在 0.8.39 删除，不要再恢复。
 - UI 改动不要影响游戏自身点击；样式约束在 Shadow DOM 内，按钮位置记忆等现有行为要保留。
 
 ### E. 仓库/行情 UI 改造
