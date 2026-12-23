@@ -978,7 +978,6 @@
     if (data.t !== 'batch' && data.t !== 'market_result') {
       scanMarket(data);
     }
-    schedulePanelUpdate();
     if (['welcome', 'game', 'game_patch', 'sect_state', 'market_summary', 'market_depth', 'market_result', 'monsters', 'drop_events', 'defeat', 'lost', 'boss_grounds'].includes(data.t)) {
       scheduleSnapshotSave();
     }
@@ -1241,7 +1240,6 @@
           ws.addEventListener('message', (event) => {
             if (typeof event.data === 'string') onFrame(event.data);
           });
-          schedulePanelUpdate();
           return ws;
         },
       });
@@ -1483,89 +1481,6 @@
     return SITE_DEFAULT;
   }
 
-  function copyJson(payload) {
-    const text = JSON.stringify(payload);
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      return navigator.clipboard.writeText(text).then(
-        () => true,
-        () => false,
-      );
-    }
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.style.position = 'fixed';
-    area.style.opacity = '0';
-    document.body.appendChild(area);
-    area.select();
-    let ok = false;
-    try {
-      ok = document.execCommand('copy');
-    } catch (e) {}
-    area.remove();
-    return Promise.resolve(ok);
-  }
-
-  function downloadJson(payload) {
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `xxidle-tianji-${new Date().toISOString().slice(0, 10)}.json`;
-    a.style.display = 'none';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
-  }
-
-  function sync() {
-    const payload = buildPayload();
-    if (!payload.character && !payload.market) {
-      showStatus('还没有捕获到数据。请先进入游戏；如要行情，请打开坊市。', true);
-      return;
-    }
-    const url = getSiteUrl();
-    let origin;
-    try {
-      const parsed = new URL(url);
-      if (!/^https?:$/.test(parsed.protocol)) throw new Error('bad protocol');
-      origin = parsed.origin;
-    } catch (e) {
-      showStatus('天机阁地址无效，请填写完整网址（如 https://example.com/）。', true);
-      return;
-    }
-    const win = page.open(url, '_blank');
-    if (!win) {
-      copyJson(payload).then((ok) => showStatus(ok ? '弹窗被拦截，已复制 JSON，请到天机阁粘贴导入。' : '弹窗被拦截，复制失败，请手动下载 JSON。', !ok));
-      return;
-    }
-    let attempts = 0;
-    let done = false;
-    showStatus('已打开天机阁，正在发送数据…');
-    const timer = setInterval(() => {
-      if (done) return;
-      try {
-        win.postMessage({ type: 'XXIDLE_TIANJI_SNAPSHOT', payload }, origin);
-      } catch (e) {}
-      attempts += 1;
-      if (attempts >= 12) {
-        clearInterval(timer);
-        showStatus('已发送。若天机阁没有提示导入，请用「复制 JSON」手动导入。');
-      }
-    }, 500);
-
-    const onAck = (event) => {
-      if (event.origin !== origin) return;
-      if (!event.data || event.data.type !== 'XXIDLE_TIANJI_ACK') return;
-      done = true;
-      clearInterval(timer);
-      if (event.data.ok) showStatus('同步成功：角色与行情已写入天机阁。');
-      else showStatus('天机阁返回错误：' + (event.data.message || '导入失败'), true);
-      page.removeEventListener('message', onAck);
-    };
-    page.addEventListener('message', onAck);
-  }
-
   // ── UI (shadow DOM) ─────────────────────────────────────────
   const host = document.createElement('div');
   host.id = 'tianji-host';
@@ -1587,39 +1502,9 @@
       }
       .site-btn:active { cursor: grabbing; }
       .site-btn:hover { border-color: #5eead4; color: #d9fff8; }
-      .panel {
-        display: none; width: 310px; margin-bottom: 8px; padding: 12px;
-        border-radius: 14px; border: 1px solid rgba(94,234,212,.3);
-        background: rgba(8,14,12,.97); color: #dce9e2; box-shadow: 0 18px 60px rgba(0,0,0,.5);
-        backdrop-filter: blur(12px);
-      }
-      .panel.open { display: block; }
-      .head { display:flex; align-items:center; justify-content:space-between; gap: 8px; }
-      .title { font-size: 15px; color:#e8f5ef; letter-spacing:.08em; }
-      .sub { font-size: 10px; color:#7f968b; margin-top:2px; }
-      .x { background:none; border:0; color:#7f968b; font-size:16px; cursor:pointer; padding:2px 4px; }
-      .status { margin-top:10px; padding:8px; border-radius:8px; background:rgba(94,234,212,.05); border:1px solid rgba(94,234,212,.12); font-size:10.5px; line-height:1.7; }
-      .row { display:flex; justify-content:space-between; gap:8px; color:#8da69b; }
-      .row b { color:#dce9e2; font-weight:500; text-align:right; }
-      .actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:10px; }
-      .actions button, .actions a {
-        height:28px; border-radius:7px; border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.03);
-        color:#c9d8d1; font-size:10.5px; cursor:pointer; display:flex; align-items:center; justify-content:center; text-decoration:none;
-      }
-      .actions button:hover, .actions a:hover { border-color:rgba(94,234,212,.45); color:#5eead4; }
-      .actions .primary { grid-column:1/-1; height:34px; background:linear-gradient(180deg,#5eead4,#3fc9b6); color:#07110e; border:0; font-weight:600; font-size:12px; }
-      .field { margin-top:8px; }
-      .field label { display:block; font-size:9.5px; color:#7f968b; margin-bottom:3px; }
-      .field input { width:100%; height:26px; border-radius:6px; border:1px solid rgba(255,255,255,.12); background:rgba(0,0,0,.3); color:#dce9e2; padding:0 7px; font-size:10.5px; outline:none; }
-      .msg { margin-top:8px; font-size:10px; line-height:1.6; color:#d6b06b; min-height:16px; }
-      .hint { margin-top:6px; font-size:9px; color:#6d8278; line-height:1.6; }
     </style>
     <button class="site-btn" id="open-site" title="打开天机阁">天机阁</button>
   `;
-
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  }
 
   const siteBtn = shadow.getElementById('open-site');
 
@@ -1721,14 +1606,6 @@
     if (opened) opened.opener = null;
   });
 
-  function showStatus() {
-    // 面板已移除；保留空实现给兼容旧内部调用。
-  }
-
-  function schedulePanelUpdate() {
-    // 面板已移除。
-  }
-
   // 百艺道图是普通 DOM。打开并选中工作后，从可见文本读取面板已经算好的加成；
   // 不依赖存档字段，避免不同账号/道具/食物来源差异。
   function scanGameBonuses() {
@@ -1753,7 +1630,6 @@
     const old = state.bonuses;
     if (old && old.levelSpeed === next.levelSpeed && old.toolSpeed === next.toolSpeed && old.xpPercent === next.xpPercent) return;
     state.bonuses = next;
-    schedulePanelUpdate();
     scheduleSnapshotSave();
   }
 
@@ -5067,7 +4943,6 @@ const GEAR_SET_DEFS = {
   window.__TIANJI__ = {
     state,
     buildPayload,
-    sync,
     ingest: onFrame,
     ingestMarketView,
     scanGameBonuses,

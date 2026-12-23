@@ -10,7 +10,7 @@ import type {
   PriceRules,
   Recipe,
 } from '../types';
-import { avg, clamp, round } from './format';
+import { avg, clamp } from './format';
 
 const MATERIAL_CATEGORIES = new Set<Category>(['ore', 'wood', 'herb', 'fish', 'material']);
 
@@ -302,15 +302,4 @@ export function combatEstimate(
     incomingPerHour,
     note: monster.note,
   };
-}
-
-export function recipeTier(
-  recipe: Recipe,
-  profileSkills: Record<string, number>,
-): 'ok' | 'below' {
-  return (profileSkills[recipe.skill] ?? 0) >= recipe.level ? 'ok' : 'below';
-}
-
-export function roundMoney(n: number): number {
-  return round(n, 0);
 }

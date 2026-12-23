@@ -53,10 +53,6 @@ export function getActiveGameData(): RawGameData {
   return fallbackGameData as unknown as RawGameData;
 }
 
-export function getActiveGameDataEnvelope(): GameDataEnvelope | null {
-  return activeEnvelope;
-}
-
 /** 优先使用游戏当前导出的变体商人价；没有动态数据时回退到物品自身价格。 */
 export function getVariantMerchantPrice(itemId: string): number | undefined {
   const value = activeEnvelope?.data.variantPrices?.[itemId];

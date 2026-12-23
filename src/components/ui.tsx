@@ -145,26 +145,6 @@ export function Bar({ value, className, tone = 'jade' }: { value: number; classN
   );
 }
 
-export function Field({
-  label,
-  hint,
-  children,
-  className,
-}: {
-  label: ReactNode;
-  hint?: ReactNode;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <label className={clsx('block', className)}>
-      <span className="field-label">{label}</span>
-      {children}
-      {hint && <span className="mt-1 block text-[10px] text-muted/80">{hint}</span>}
-    </label>
-  );
-}
-
 export function Segmented<T extends string>({
   value,
   options,

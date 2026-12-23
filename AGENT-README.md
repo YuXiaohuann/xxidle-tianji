@@ -42,7 +42,7 @@
 7. **不要用静态数据覆盖用户导入/手动维护的数据。** 普通/低品质静态价只作缺失行情兜底；用户导入的价格优先级更高。
 8. **持久化数据结构变化必须升 `persist.version` 并写 `migrate`。** 不要为了方便重置用户角色、价格簿、收藏或设置；不要自动清除用户数据。
 9. **版本号独立维护，脚本三处版本要一致。** 只在真正改动对应发版物时升级，不能只改其中一处。
-10. **不要编辑 `dist/`、`node_modules/` 或 `.idea/`。** `dist/` 与 `node_modules/` 是生成物/依赖；`stage-life-task.js` 是历史游戏 chunk 快照，不是站点源码或构建入口，不要当作编辑目标。
+10. **不要编辑 `dist/`、`node_modules/` 或 `.idea/`。** `dist/` 与 `node_modules/` 是生成物/依赖。
 11. **界面、提示和文档用中文。** 代码标识符可按现有风格使用英文；不要随手翻译已有术语（坊市、灵石、百艺等）。
 12. **只在用户要求时执行 git commit**；提交信息用中文简述改动。
 
@@ -76,7 +76,7 @@ npm run preview         # http://127.0.0.1:4173
 - 单个 IIFE，从 `@run-at document-start` 开始注入；`@match` 覆盖游戏、线上站和本地站（`127.0.0.1` / `localhost`）。
 - 文件很长，用注释分区定位：WebSocket capture、build payload、UI (shadow DOM)、动作剩余时间、通知设置、仓库排序/悬浮窗等。用搜索找函数，不要依赖行号。
 - 游戏页使用 Shadow DOM 挂载悬浮按钮和设置面板；站点页只初始化桥接逻辑，不注入游戏 UI。
-- 调试入口：`window.__TIANJI__`（以及游戏页的 `page.__TIANJI__`）暴露 `state`、`buildPayload`、`sync`、`ingest`、`ingestMarketView`、`scanGameBonuses`、`market`、`marketCache`、`timer` 等，可在控制台排查。GM 中的快照 key 是 `tianji-snapshot-v1`，刷新请求 key 是 `tianji-refresh-request`。脚本没有自动点击坊市的入口。
+- 调试入口：`window.__TIANJI__`（以及游戏页的 `page.__TIANJI__`）暴露 `state`、`buildPayload`、`ingest`、`ingestMarketView`、`scanGameBonuses`、`market`、`marketCache`、`timer` 等，可在控制台排查。GM 中的快照 key 是 `tianji-snapshot-v1`，刷新请求 key 是 `tianji-refresh-request`。脚本没有自动点击坊市的入口。
 
 ## 6. 数据流
 

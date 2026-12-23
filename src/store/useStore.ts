@@ -540,10 +540,6 @@ export const useStore = create<StoreState>()(
   ),
 );
 
-export function useActiveProfile(): CharacterProfile {
-  return useStore((s) => s.profiles.find((p) => p.id === s.activeProfileId) ?? s.profiles[0]);
-}
-
 export function useCatalog(): Item[] {
   const custom = useStore((s) => s.customItems);
   return useMemo(() => (custom.length ? [...ITEMS, ...custom] : ITEMS), [custom]);
