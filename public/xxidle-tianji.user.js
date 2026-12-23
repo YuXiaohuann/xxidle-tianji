@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.44
+// @version      0.8.45
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），自动读取游戏物品/商人价/配方等静态数据，支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、收获记录坊市对比与利润（打开时按需刷新行情）、队伍近1小时战斗统计、舆图队友坐标与队友离线提醒、天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -32,7 +32,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.44';
+  const SCRIPT_VERSION = '0.8.45';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const GAME_DATA_KEY = 'tianji-game-data-v1';
@@ -3146,6 +3146,9 @@ const GEAR_SET_DEFS = {
       '.vault-item.tianji-vault-merchant-better{outline:1px solid rgba(214,176,107,.55);outline-offset:-1px}',
       '.tianji-vault-merchant-badge{position:absolute;right:2px;top:2px;z-index:4;width:14px;height:14px;line-height:14px;text-align:center;border-radius:3px;background:var(--gold,#d6b06b);color:#1a140c;font-size:10px;pointer-events:none}',
       '.vault-shelf-head .tianji-vault-reminder{margin-left:6px;padding:1px 6px;border:1px solid rgba(214,176,107,.45);border-radius:4px;color:var(--gold,#d6b06b);font-size:11px;line-height:16px;white-space:nowrap}',
+      '.vault-shelf-head .tianji-vault-total{margin-left:6px;padding:1px 6px;border:1px solid rgba(214,176,107,.24);border-radius:4px;color:var(--gold,#d6b06b);font-size:11px;line-height:16px;white-space:nowrap;font-variant-numeric:tabular-nums}',
+      '.window-title-entry .tianji-vault-grand-total{margin-left:8px;font-size:12px;font-weight:700;color:var(--gold,#d6b06b);white-space:nowrap;font-variant-numeric:tabular-nums}',
+      '.window-title-entry .tianji-vault-grand-total::before{content:"·";margin-right:6px;color:var(--text-dim,#a89880);font-weight:400}',
       '.tianji-tooltip-market{margin-top:2px;color:var(--gold,#d6b06b);font-size:12px;line-height:1.5;white-space:pre-line}',
       '.tianji-worn-tooltip{position:fixed!important;z-index:2147483000!important;display:none;pointer-events:none;overscroll-behavior:contain}',
       '.tianji-worn-tooltip .tianji-worn-icon{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;color:var(--quality-color,#b9b2a6);font-size:11px;line-height:16px}',
@@ -3231,6 +3234,57 @@ const GEAR_SET_DEFS = {
     return match ? Math.max(1, Number(match[1]) || 1) : 1;
   }
 
+  function vaultQualityFromId(id) {
+    const match = /_q_([a-z]+)$/.exec(id);
+    return match ? match[1] : 'ordinary';
+  }
+
+  function vaultMerchantUnitPrice(itemId, quality) {
+    const dynamicPrice = dynamicMerchantPriceForId(itemId);
+    if (typeof dynamicPrice === 'number' && Number.isFinite(dynamicPrice) && dynamicPrice > 0) return dynamicPrice;
+    const base = vaultBaseItemId(itemId);
+    const entry = vaultPrices && (vaultPrices[itemId] || vaultPrices[base]);
+    const sale = entry && typeof entry === 'object' ? Number(entry.salePrice) : Number(entry);
+    const rank = VAULT_QUALITY_RANK[quality || 'ordinary'] || 0;
+    return (Number(sale) || 0) * (1 + rank * 0.1);
+  }
+
+  function vaultMarketUnitPrice(itemId) {
+    const row = marketRowFor(itemId);
+    return row ? Math.max(0, Number(row.sell) || 0) : 0;
+  }
+
+  function vaultValueUnitByItem(itemId, quality) {
+    if (!itemId) return 0;
+    const market = vaultMarketUnitPrice(itemId);
+    if (market > 0) return market;
+    return vaultMerchantUnitPrice(itemId, quality || vaultQualityFromId(itemId));
+  }
+
+  function vaultSlotValue(slot) {
+    const id = slot.getAttribute('data-item-id') || '';
+    if (!id) return 0;
+    const quality = slot.getAttribute('data-item-quality') || vaultQualityFromId(id);
+    const storage = state.save && state.save.storage;
+    const storedQuantity = storage && typeof storage === 'object' && Object.prototype.hasOwnProperty.call(storage, id)
+      ? Number(storage[id])
+      : NaN;
+    const quantity = Number.isFinite(storedQuantity) && storedQuantity >= 0 ? storedQuantity : vaultQuantity(slot);
+    return vaultValueUnitByItem(id, quality) * quantity;
+  }
+
+  function vaultStorageValue() {
+    const storage = state.save && state.save.storage;
+    if (!storage || typeof storage !== 'object') return null;
+    let total = 0;
+    Object.keys(storage).forEach((id) => {
+      const qty = Number(storage[id]) || 0;
+      if (qty <= 0) return;
+      total += vaultValueUnitByItem(id, vaultQualityFromId(id)) * qty;
+    });
+    return total;
+  }
+
   function vaultItemUnitPrice(slot, mode) {
     const id = slot.getAttribute('data-item-id') || '';
     if (!id) return 0;
@@ -3243,13 +3297,8 @@ const GEAR_SET_DEFS = {
       return Number(value) || 0;
     }
     if (mode === 'merchant') {
-      const dynamicPrice = dynamicMerchantPriceForId(id);
-      if (typeof dynamicPrice === 'number' && Number.isFinite(dynamicPrice) && dynamicPrice > 0) return dynamicPrice;
-      const entry = vaultPrices && (vaultPrices[id] || vaultPrices[base]);
-      const sale = entry && typeof entry === 'object' ? Number(entry.salePrice) : Number(entry);
-      const quality = slot.getAttribute('data-item-quality') || 'ordinary';
-      const rank = VAULT_QUALITY_RANK[quality] || 0;
-      return (Number(sale) || 0) * (1 + rank * 0.1);
+      const quality = slot.getAttribute('data-item-quality') || vaultQualityFromId(id);
+      return vaultMerchantUnitPrice(id, quality);
     }
     return 0;
   }
@@ -3522,6 +3571,63 @@ const GEAR_SET_DEFS = {
     }
   }
 
+  function vaultEnsureShelfTotal(shelf, total) {
+    const head = shelf.querySelector('.vault-shelf-head');
+    if (!head) return;
+    let badge = head.querySelector('.tianji-vault-total');
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'tianji-vault-total';
+      const count = head.querySelector('.vault-shelf-count');
+      if (count) count.after(badge);
+      else head.appendChild(badge);
+    }
+    const text = `总价值 ${vaultFormatPrice(total)}`;
+    if (badge.textContent !== text) badge.textContent = text;
+    badge.title = `${Math.round(total).toLocaleString('zh-CN')} 灵石：优先按有效买方最高价估值；没有有效行情时按商人收购价`;
+  }
+
+  function vaultUpdateTotals(win) {
+    let domTotal = 0;
+    let hasCategory = false;
+    win.querySelectorAll('.vault-shelf').forEach((shelf) => {
+      const head = shelf.querySelector('.vault-shelf-head');
+      const title = shelf.querySelector('.vault-shelf-title');
+      const isCategory = !!head && !!title && !shelf.classList.contains('vault-escrow')
+        && shelf.getAttribute('aria-label') !== '储物袋'
+        && !shelf.querySelector('.vault-bag');
+      const existing = shelf.querySelector('.tianji-vault-total');
+      if (!isCategory) {
+        if (existing) existing.remove();
+        return;
+      }
+      let total = 0;
+      shelf.querySelectorAll('[data-item-id]').forEach((slot) => {
+        total += vaultSlotValue(slot);
+      });
+      hasCategory = true;
+      domTotal += total;
+      vaultEnsureShelfTotal(shelf, total);
+    });
+    const title = win.querySelector('.window-title-entry');
+    if (!title) return;
+    let badge = title.querySelector('.tianji-vault-grand-total');
+    let total = vaultStorageValue();
+    if (total == null) total = hasCategory ? domTotal : null;
+    if (total == null) {
+      if (badge) badge.remove();
+      return;
+    }
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'tianji-vault-grand-total';
+      title.appendChild(badge);
+    }
+    const text = `仓库总价值 ${vaultFormatPrice(total)}`;
+    if (badge.textContent !== text) badge.textContent = text;
+    badge.title = `仓库总价值 ${Math.round(total).toLocaleString('zh-CN')} 灵石：优先按有效买方最高价估值；没有有效行情时按商人收购价；不含托管与储物袋`;
+  }
+
   function vaultEnsureBar(win) {
     if (!win) return;
     const shelves = win.querySelector('.vault-shelves');
@@ -3568,6 +3674,7 @@ const GEAR_SET_DEFS = {
     vaultLoadPrices();
     vaultEnsureBar(win);
     if (vaultSortMode !== 'none') vaultApplySort();
+    vaultUpdateTotals(win);
   }
 
   // ── 妖兽志：搜索与额外战斗属性 ─────────────────────────────
