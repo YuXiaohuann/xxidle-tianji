@@ -5,8 +5,8 @@
 
 当前基线（以 `src/version.ts` 和用户脚本头为准）：
 
-- 站点版本：`0.3.16`
-- 用户脚本版本：`0.8.45`
+- 站点版本：`0.3.17`
+- 用户脚本版本：`0.8.46`
 - 桥接协议：`1`
 
 ## 1. 先做这三件事
@@ -21,7 +21,7 @@
 - 一个**单文件用户脚本** `public/xxidle-tianji.user.js`。它同时注入游戏页和本站页：
   - 游戏页：只读旁路捕获游戏 WebSocket 帧并写入 GM 存储；队伍追踪只记录队友列表与实体的进入、移动、离开，供舆图队友坐标、离线提醒和队伍近1小时战斗统计使用，不改写原帧或玩家显示设置。同时注入动作计时、百艺预计、通知设置、仓库排序、悬浮市场价、坊市排序与丹药性价比、舆图队友坐标等 UI。
   - 本站页：作为桥，让站点通过页面事件读取 GM 存储中的快照、写入刷新请求。
-- 游戏静态数据（物品、商人价、工作/配方、灵田、妖兽定义、百艺、经验表）在游戏页由用户脚本从 `island-chores-*.js` 模块导出按结构识别，写入 GM 键 `tianji-game-data-v1`；天机阁在 `src/data/runtimeGameData.ts` 启动时读取 localStorage/GM 缓存并交给 `real.ts` 构建。仓库里的 `src/data/game-data.json` 只是无动态数据时的兜底快照；`monsters` 只供脚本妖兽志增强，不进入站点计算。
+- 游戏静态数据（物品、商人价、工作/配方、灵田、妖兽定义、百艺、经验表）在游戏页由用户脚本从当前数据模块导出按结构识别，写入 GM 键 `tianji-game-data-v1`；天机阁在 `src/data/runtimeGameData.ts` 启动时读取 localStorage/GM 缓存并交给 `real.ts` 构建。2026-12-24 游戏拆分 chunk 后，`island-chores-*.js` 只剩工作逻辑函数，数据移到 `/assets/src-*.js`；脚本优先导入 `src-*`，旧版本没有该 chunk 时回退 `island-chores`。仓库里的 `src/data/game-data.json` 只是无动态数据时的兜底快照；`monsters` 只供脚本妖兽志增强，不进入站点计算。
 - 用户数据（角色、价格簿、历史快照、设置）只保存在浏览器 `localStorage`，用户脚本自己的设置保存在 GM/本机。
 - 仓库里没有测试框架、lint 或 e2e；自动化检查只有类型检查和数据校验。
 
@@ -32,7 +32,7 @@
 1. **不要模拟或自动化游戏操作。** 用户脚本只读取页面已经收到的 WebSocket 帧；不得自动点击游戏 UI（包括坊市、仓库、收获记录等），也不得自动关闭或恢复游戏面板。行情缺失或过期时只提示用户手动打开游戏自己的「坊市」，再只读捕获客户端随后发出的帧。不要拦截、改写或伪造下发给游戏的帧，不要修改玩家显示设置，不要发送原始操作包或自动执行玩法动作。
 2. **绝对不要再直接向服务器发送原始 `market` 包**（`{t:'market', cmd:...}` 或 `market view`），也不要自动点击游戏按钮。新版服务器会因原始包断开游戏 WebSocket；行情缺失时只提示用户手动打开坊市，由客户端自己发合法请求。这是已修复的线上掉线事故，不能回退。
 3. **网页端通知保持在游戏内「设置」的注入页签里。** 不要在站点设置中新增通知配置；主要使用浏览器 `Notification`（Windows 站点通知），`GM_notification` 只是浏览器不支持时的兜底。这是用户明确要求。
-4. **不要增加后端或把数据上传到第三方。** 任何新的网络请求都要先说明用途并尽量放在用户脚本内；现有例外只有游戏自己的 `/api/jade/celebrations`（使用页面会话 token）、读取站点的 `item-prices.json`，以及为同步静态游戏数据用 `GM_xmlhttpRequest` 只读获取 `https://xxidle.com/` HTML 并在游戏页 `import()` 当前 `island-chores` 模块。
+4. **不要增加后端或把数据上传到第三方。** 任何新的网络请求都要先说明用途并尽量放在用户脚本内；现有例外只有游戏自己的 `/api/jade/celebrations`（使用页面会话 token）、读取站点的 `item-prices.json`，以及为同步静态游戏数据用 `GM_xmlhttpRequest` 只读获取 `https://xxidle.com/` HTML 并在游戏页 `import()` 当前数据模块（`src-*.js`，旧版本 `island-chores`）。
 5. **价格语义不能互换。**
    - `marketItem.buy` = 卖方最低价（market ask，你买入要付的价格）。
    - `marketItem.sell` = 买方最高价（market bid，你卖出的税前毛收入）。
@@ -147,7 +147,7 @@ xxidle.com 游戏标签页
 - 价格记录在 `useStore.prices: Record<itemId, PricePoint>`；默认 `source` 为 `merchant` 时取自物品 `basePrice`，导入/手动来源优先级更高。
 - 设置里的取价口径在 `settings.priceRules`：产出默认 `sell`、消耗默认 `buy`、制作材料默认 `buy`、缺失时默认回退 `merchant`。`settings.taxRate` 默认 3%，`fee` 默认 0。不要静默改动这些默认值；用户手动改过的值必须保留。
 - 计算入口在 `src/lib/calc.ts`（`marketUnitPrice`、`recipeEconomics`、`taskEconomics`），价格回退判断在 `src/lib/prices.ts`。改公式要在页面上体现口径和结果，不要只改其中一处。
-- 动态游戏数据：游戏页脚本 `ensureGameData()` 通过 GM_xmlhttpRequest 拉取 `https://xxidle.com/` HTML，取 `/assets/index-*.js` 与 `/assets/island-chores-*.js` 文件名生成指纹；用注入的 module script `import()` 当前 `island-chores` chunk，按字段结构（不是压缩后的导出变量名）识别 `items/works/farms/monsters/skills/xpTable/variantPrices`（`extractorVersion: 2`），写 GM `tianji-game-data-v1`。天机阁打开时 `checkSiteGameDataVersion()` 比对指纹；变化则删除 localStorage 旧缓存、清 GM 旧数据并写 `tianji-game-data-request` 请求游戏页重读；新数据经 GM_addValueChangeListener 写回 localStorage 并刷新页面。`src/data/runtimeGameData.ts` 必须在 App/seed 动态 import 前加载（见 `main.tsx`），`real.ts` 的构建函数接收 RawGameData；本地无数据才用 `game-data.json` 兜底。
+- 动态游戏数据：游戏页脚本 `ensureGameData()` 通过 GM_xmlhttpRequest 拉取 `https://xxidle.com/` HTML，取 `/assets/index-*.js` 和实际数据模块文件名生成指纹（2026-12-24 起优先 `/assets/src-*.js`，旧版本回退 `/assets/island-chores-*.js`；`parseGameFingerprintFromHtml` 返回 `index/dataChunk/fingerprint`，`ensureGameData` 用 `info.dataChunk` 拼 URL）；用注入的 module script `import()` 当前数据 chunk，按字段结构（不是压缩后的导出变量名）识别 `items/works/farms/monsters/skills/xpTable/variantPrices`（`extractorVersion: 2`），写 GM `tianji-game-data-v1`。新 `src` chunk 当前导出 546 个基础物品（`xo`）、4130 项品质/五行变体（`Eo`，`variantPrices` 为 `Lo`）、419 个工作（`S`，含 `byProducts/randomOutputs`）、106 个妖兽（`Xi`）、8 个 farm、17 个技能和 241 项经验表；`Ho/h/J_` 满足妖兽志对打估算的 realms/gears/计算函数引用扫描。天机阁打开时 `checkSiteGameDataVersion()` 比对指纹；变化则删除 localStorage 旧缓存、清 GM 旧数据并写 `tianji-game-data-request` 请求游戏页重读；新数据经 GM_addValueChangeListener 写回 localStorage 并刷新页面。`src/data/runtimeGameData.ts` 必须在 App/seed 动态 import 前加载（见 `main.tsx`），`real.ts` 的构建函数接收 RawGameData；本地无数据才用 `game-data.json` 兜底。
 - 完整行情清理：脚本只在收到 `market_summary.full === true` 时置 `state.marketFull=true`，`buildPayload().market.full` 随快照传给站点；Zod 的 `marketSchema`/`normalizeMarket` 保留该标记。`useStore.importSnapshot` 仅在 `market.full===true` 时删除本次未出现、来源为 `import` 的旧价格（`custom` 手动价转成 manual 条目保留）；局部导入、旧脚本（无 full 标记）和手动价格不清理。`market.full` 是快照可选字段，不改变桥接协议版本。
 - 行情快照时间与新鲜度：脚本 `buildPayload().market.capturedAt` 取 `state.marketQuotesAt`（回退 `state.marketAt`），`at` 同步为捕获时间；站点 `marketSchema` / `normalizeMarket` 保留 `capturedAt`，`useStore.marketCapturedAt` 保存最近一次行情导入的捕获时间（旧数据在 version 10 迁移时从 `source==='import'` 的最新 `updatedAt` 推导）。TTL 为 1 小时：`src/lib/prices.ts` 的 `isMarketSnapshotStale` / `effectiveMarketPrices` 让过期导入价不参与计算（保留手动价和自定义价），所有计算页面统一用 `useMarketPrices()` 取价，禁止再从 `useStore.prices` 直接取；Shell 顶部、侧栏、Overview、DataPage 显示快照时间并在过期时提示手动打开坊市后同步。脚本所有读取 `state.marketItems` 的业务路径必须走 `marketRowFor()`（默认只返回新鲜行情；`vaultMarketLine` 允许显示过期值但必须带提示）；`vaultUpdateBar` 也会显示过期/暂无行情提示。
 - 装备类成品（`category === 'equip'` 且没有 `tool` 字段；**不含工具**）没有稳定成品价：`recipeEconomics` 返回 `costOnly: true`，产出价值与税费为 0，制作页只展示材料成本，不参与利润排行；坊市最佳产出路线会跳过 `costOnly` 配方。工具类（`item.tool` 存在）不在此规则内，仍按成品价格计算利润。不要再用装备类成品的旧价格记录计算利润。
@@ -157,6 +157,7 @@ xxidle.com 游戏标签页
 - 仓库总价值（0.8.45）：`vaultTick` 每次调用 `vaultUpdateTotals(win)`。只在真实仓库分类 shelf（有 `.vault-shelf-head` + `.vault-shelf-title`，排除 `.vault-escrow` 托管、`aria-label=储物袋` 和 `.vault-bag`）的 `.vault-shelf-count` 后插入/更新 `.tianji-vault-total`（`总价值 {vaultFormatPrice}`）；在窗口标题 `.window-title-entry` 末尾追加 `.tianji-vault-grand-total`（`仓库总价值 {vaultFormatPrice}`）；title 存精确值和估值口径。估值优先用**新鲜行情**的买方最高价（`marketRowFor`/`row.sell`），没有有效行情或过期时回退商人收购价（`vaultMerchantUnitPrice`，先 `dynamicMerchantPriceForId`，再 `vaultPrices[id|base]` × 品质加成）。总价值取 `state.save.storage` 的仓库物品数量，分类值按同一 storage 数量计算槽位（`vaultSlotValue` 优先用 storage 数量而非 DOM stale 数量），因此分类之和与总价值一致；托管/储物袋不计入。卖价估值未扣市场税，也不要用卖方最低价；没有商人价时该物品记 0。只读 DOM 注入，不改游戏状态；游戏重渲染删掉节点时下一 tick 会补回。
 - 妖兽志增强（2026-12-23）：`.bestiary-shelf` 出现时脚本每 500ms（`bestiaryTick`）确保样式、搜索条和额外属性已注入；搜索条 `.tianji-bestiary-search-wrap` 插在 `.bestiary-filter` 后，按空格分词匹配妖兽名、`data-kind`、当前条目全部 `textContent` 与所在 `.bestiary-group h4`（地点）。用 `.tianji-bestiary-hidden` 隐藏不匹配的 `.bestiary-kind` 与空 `.bestiary-group`；需同时兼容游戏自身「只看未精通」重渲染，不能改 React 状态。额外属性只在游戏已显示数值的「气血」行 (`dt` = 气血，`dd` 以数字开头) 时追加 7 对带 `data-tianji-bestiary` 的 `<dt>/<dd>`：攻击/防御、攻击间隔+前摇、攻击距离、移动/追击速度、命中/闪避、脱困距离与停战秒数、重生。计算来自重新提取的 `monsters`（106 条，`extractorVersion: 2`）与 `works` 中含 `enemy.stats` 的战斗工作；`applyDynamicMerchantData()` 建立 `dynamicBestiaryData.monstersById/worksById`。`workId = fight_${element}${band 后缀}`（band 1: '',2:'_3',3:'_6',4:'_z1',5:'_z5',6:'_j1',7:'_y1'），基础 stats 按怪物 `scale`（叠加 `state.monsterTuning.kinds[id].scale`）缩放；`attack.intervalMs = round(enemy.intervalMs*0.6*scale.interval)`、windup = 有 `boss` 700 / ranged 450 / 否则 350；boss 的 `leashRange = boss.detect+4`、不重生，普通怪 12/15000ms；游荡速度 `1.2*scale.speed`、追击 `min(3*scale.speed,3.6)`。领地加成（`See` 的 might.stats）不存于脚本数据，因此用条目实际显示的「气血 ÷ 计算基础气血」推导同一倍率后作用于攻击/防御，结果与客户端基础数值对齐（106 条无 tuning 时逐项核对 0 差异）。`ensureGameData` 缓存不再只看指纹，旧缓存缺少 `data.monsters` 或少字段时会重新提取一次；`state.monsterTuning` 从 `welcome.monsters` 和 `monsters` 帧（`data.tuning`）恢复，不写回站点快照。属性是近似展示，真实战斗伤害还取决于玩家攻防、五行克制、减伤与 boss 技能；不要把额外行当成确定性战斗模拟。
 - 妖兽志对打估算（0.8.43）：注入的 module script 把 module 命名空间挂在 `window.__TIANJI_BESTIARY_MODULE__`（`ensureGameData` 命中缓存但缺该引用时会重新 import/提取一次）。`bestiaryGetPlayerStats()` 从 module 结构识别 realms（`maxStage/initial/growth`）、gears（`slot/stats/realmId`，至少 500 项）与玩家属性计算函数（函数源码含 `maxStage/intervalMs/bossSets/total`，兜底 `module.ix`），调用 `(state.save, realms, gears, Date.now(), 'pve')` 得到 `total/affixes/intervalMs`；玩家 ward 与攻击五行取 `save.roots.primary`，realm 索引取 `realms` 的 key 顺序。`bestiaryPlayerMatch()` 按当前客户端公式：命中率 clamp(accuracy/(accuracy+evasion), .1,.95)；对玩家伤害 = round2(怪物攻击 × 境界压制倍率（[1,1.3,1.6,2]/[1,.6,.3,.1]，boss 用 1）× `ht(怪物五行, 玩家主灵根)` × 防御常数/(防御常数+玩家防御))，防御常数按怪物 realm（`[50,75,120,200,400,800,1600,3200,6400]`）。玩家普攻输出 = 玩家攻击 ×(1+主灵根元素伤/1000+首领伤/1000 若 boss)× `mt(主灵根, 怪物五行)`（1.25/.85）× 同一防御常数/(常数+怪物防御×(1-破甲))，暴击率 `affixes.crit/1000`、暴伤 1.35×；命中率用玩家命中 vs 怪物闪避。额外追加第 8 对 `对打估算`，包括我方暴击率、约几次攻击击杀（含命中/暴击期望）、约能承受几次攻击（含怪物命中）；攻击/防御、攻击间隔、命中/闪避行也会追加对打数字。**仅为静态普攻估算**：未计 `perks.guard` 护体、护盾/减伤、技能、精英/稀有强化、怪物狂暴/减攻等战内变化；这些都要在文案中说明。旧角色或缺少 `state.save`/module 引用时自动省略对打数字，只保留怪物基础属性。
+- 精通助手（2026-12-24，站点 0.3.17）：新增路由 `/mastery`、侧栏「精通」入口与 `src/pages/Mastery.tsx`，计算集中在 `src/lib/mastery.ts`。数据直接从现有快照 `profile.collection`（`counts`/`spent`，导入层已透传 `unknown`）和 `profile.bestiary` 读取，无需改桥接协议或用户脚本。收藏积分按客户端 2026-12-24 的档位 `[1,10,100,1000,10000,100000,1000000,10000000]`、积分 `[1,1,2,3,5,8,12,18]` 和品质倍率 ordinary1/uncommon2/rare3/epic4/legendary5 计算；妖兽志按已有条目初见 1 点与 5/20/50/100/300 击杀档位 `[1,1,2,3,5,8]` 累加；已获 = 收藏积分 + 妖兽志奖励，可用 = 已获 − `collection.spent`。`buildMasteryTargets` 遍历基础物品 × 五品质，只取 `nextCollectionTarget()` 的下一档，分数差为 `pointsGain`；制作来源按配方输出精确匹配（含 `_q_` 品质变体）并用 `recipeEconomics` 的输入成本 + 固定费用计一次性全价，来源次数 `ceil(缺少数量 / 每次产出)`；采集来源匹配 `GATHER_TASKS` 的输出（优先支持 `qualityWeights`，缺省只按普通基础产物），耗时 = 次数 × 任务 time，工具/种子/饲料消耗未计。`rankMasteryTargets` 按每点补款 / 每点材料成本 / 每点耗时选每个目标的最省可用来源并排序；`planMastery` 按选中的排序指标做贪心队列，每目标最多选一次，受目标点数 / 采购预算（已扣库存后的现金）/ 可用时间 / 每点全成本上限约束，可能超额完成目标；`materialNeeds` 按初始库存合并聚合配方输入，`totalCash = 材料补款 + 固定费用`。页面含规划条件、可折叠口径说明、队列、候选排行、显示更多与「精通材料」页；库存 = `storage + inventory + carried`，输入价格走 `useMarketPrices()` + 当前 `settings.priceRules`。明确文案限制：不是全局最优、只计下一档、不包含战斗掉落/购买成品/其他随机来源，不自动采购或操作游戏。新增导航项后 `src/index.css` 手机底栏列数从 6 改为 7。`summary.totalEntries` 为原始 count 键数，`collectedEntries` 为数量 > 0 的条目数；当前真实样本已核对：`collection` 220 条、已获 1641（收藏 1073 + 妖兽志 568）、spent 1542、可用 99，与游戏导出函数一致。
 
 ### 7.4 持久化
 
@@ -179,6 +180,7 @@ xxidle.com 游戏标签页
 | `src/lib/items.ts` | 品质常量、`_q_` 解析、品质名称 |
 | `src/lib/calc.ts` | 配方/采集经济计算 |
 | `src/lib/upgradePlan.ts` | 目标等级升级次数、备料缺料与购买成本、耗时格式化 |
+| `src/lib/mastery.ts` | 精通助手：收藏积分与妖兽志奖励、下一档收藏目标、制作/采集来源、贪心队列与材料缺口 |
 | `src/lib/prices.ts` | 价格基础与回退判断、7 日成交可靠性 |
 | `src/lib/importer.ts` | 导入 JSON 的 Zod schema 与规范化 |
 | `src/lib/skills.ts` | 经验表、经验↔等级换算 |
@@ -205,8 +207,8 @@ xxidle.com 游戏标签页
 
 ### B. 适配游戏更新 / 更新数据
 
-1. 正常情况下无需手动改数据：打开游戏页，`ensureGameData()` 会按当前 chunk 指纹自动从 `island-chores-*.js` 模块导出重读 `items/works/farms/monsters/skills/xpTable/variantPrices`；天机阁页面会清旧缓存并请求重读。游戏导出若新增/改名顶层字段，要同时更新脚本 `tianjiExtractGameExports` 的结构识别和 `runtimeGameData.ts` 的校验。
-2. `src/data/game-data.json` 现在只是内置兜底快照；若需要更新兜底，从当前 `island-chores` 导出重新生成，并同步 `scripts/validate-data.mjs` 的期望数量与 `README.md` 的数据行。**不要**用假数据凑通过。
+1. 正常情况下无需手动改数据：打开游戏页，`ensureGameData()` 会按当前 chunk 指纹自动从当前数据模块（`src-*.js`，旧版本 `island-chores`）导出重读 `items/works/farms/monsters/skills/xpTable/variantPrices`；天机阁页面会清旧缓存并请求重读。游戏导出若新增/改名顶层字段，要同时更新脚本 `tianjiExtractGameExports` 的结构识别和 `runtimeGameData.ts` 的校验。
+2. `src/data/game-data.json` 现在只是内置兜底快照；若需要更新兜底，从当前数据模块导出重新生成，并同步 `scripts/validate-data.mjs` 的期望数量与 `README.md` 的数据行。**不要**用假数据凑通过。
 3. 检查 `REALM_LEVEL`、`CATEGORY_MAP`、`TASK_KIND` 是否需要新条目；在 `real.ts` 补映射。游戏的 `qualityVariants` 已在新版 `works` 对象里，不能丢。
 4. 运行 `npm run check`，处理类型/校验失败；再跑 `npm run build`。上线脚本后先用真实游戏页确认 GM `tianji-game-data-v1` 生成、天机阁 localStorage 拿到相同指纹，再刷新制作页核对物品/配方数量和商人价。
 5. 旧副本 `public/item-prices.json`、`VAULT_ITEM_PRICES` 仅作没有动态游戏数据时的 fallback；仓库商人价已优先使用游戏导出的 `dynamicGameMerchant`（含 `variantPrices`），不要恢复品质 +10% 规则。

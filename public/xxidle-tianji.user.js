@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.45
+// @version      0.8.46
 // @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），自动读取游戏物品/商人价/配方等静态数据，支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、收获记录坊市对比与利润（打开时按需刷新行情）、队伍近1小时战斗统计、舆图队友坐标与队友离线提醒、天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
@@ -32,7 +32,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.45';
+  const SCRIPT_VERSION = '0.8.46';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const GAME_DATA_KEY = 'tianji-game-data-v1';
@@ -78,8 +78,11 @@
     const assets = [...new Set(html.match(/\/assets\/[A-Za-z0-9_.-]+\.js/g) || [])].sort();
     const index = assets.find((path) => /\/assets\/index-[^/]+\.js$/.test(path)) || '';
     const islandChores = assets.find((path) => /\/assets\/island-chores-[^/]+\.js$/.test(path)) || '';
-    if (!index || !islandChores) return null;
-    return { fingerprint: `${index}|${islandChores}`, index, islandChores };
+    // 2026-12-24 游戏更新把物品/工作/妖兽等数据移到了共享 src chunk；
+    // 旧版本没有 src-*.js 时继续读取 island-chores。指纹只取实际读取的数据模块。
+    const dataChunk = assets.find((path) => /\/assets\/src-[^/]+\.js$/.test(path)) || islandChores;
+    if (!index || !dataChunk) return null;
+    return { fingerprint: `${index}|${dataChunk}`, index, dataChunk };
   }
 
   async function fetchGameFingerprintViaHtml() {
@@ -296,7 +299,7 @@
     }, 2500);
   }
 
-  // 在游戏页主世界执行：从 island-chores 模块导出里按结构识别静态数据。
+  // 在游戏页主世界执行：从数据模块（新版本 src-*.js，旧版本 island-chores）导出里按结构识别静态数据。
   // 导出变量名是构建时压缩的短名，不能依赖名字。
   function tianjiExtractGameExports(mod) {
     var isObject = function (value) { return !!value && typeof value === 'object' && !Array.isArray(value); };
@@ -485,7 +488,7 @@
         cacheHasMonsters = Array.isArray(stored.data.monsters) && stored.data.monsters.length > 0;
         if (cacheHasMonsters && page.__TIANJI_BESTIARY_MODULE__) return;
       }
-      const data = await extractGameDataFromGameModule(location.origin + info.islandChores);
+      const data = await extractGameDataFromGameModule(location.origin + info.dataChunk);
       if (!cachedMatches || !cacheHasMonsters) {
         const envelope = { kind: 'xxidle-game-data', version: 1, fingerprint: info.fingerprint, capturedAt: Date.now(), data };
         if (gmSet) await gmSet(GAME_DATA_KEY, envelope);

@@ -12,6 +12,7 @@ import {
   Puzzle,
   RefreshCw,
   SlidersHorizontal,
+  Sparkles,
   Sun,
   TrendingUp,
   Upload,
@@ -32,6 +33,7 @@ const Overview = lazy(() => import('./pages/Overview').then((module) => ({ defau
 const Market = lazy(() => import('./pages/Market').then((module) => ({ default: module.Market })));
 const Crafting = lazy(() => import('./pages/Crafting').then((module) => ({ default: module.Crafting })));
 const Gathering = lazy(() => import('./pages/Gathering').then((module) => ({ default: module.Gathering })));
+const Mastery = lazy(() => import('./pages/Mastery').then((module) => ({ default: module.Mastery })));
 const Loadout = lazy(() => import('./pages/Loadout').then((module) => ({ default: module.Loadout })));
 const DataPage = lazy(() => import('./pages/DataPage').then((module) => ({ default: module.DataPage })));
 import { DAO_GROUPS, SKILL_BY_ID } from './data/seed';
@@ -42,6 +44,7 @@ const NAV = [
   { to: '/market', label: '行情', icon: TrendingUp, desc: '坊市价格与利润' },
   { to: '/crafting', label: '制作', icon: FlaskConical, desc: '丹膳器符利润' },
   { to: '/gathering', label: '采集', icon: Pickaxe, desc: '采集种植饲养收益' },
+  { to: '/mastery', label: '精通', icon: Sparkles, desc: '收藏目标与精通点规划' },
   { to: '/loadout', label: '配装', icon: Wrench, desc: '工具与收益模拟' },
   { to: '/data', label: '数据', icon: Database, desc: '导入与价格簿' },
 ];
@@ -661,6 +664,7 @@ export default function App() {
             <Route path="market" element={<Market />} />
             <Route path="crafting" element={<Crafting />} />
             <Route path="gathering" element={<Gathering />} />
+            <Route path="mastery" element={<Mastery />} />
             <Route path="loadout" element={<Loadout />} />
             <Route path="data" element={<DataPage />} />
           </Route>
