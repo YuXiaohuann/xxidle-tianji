@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         天机阁 · 修仙世界同步
 // @namespace    xxidle-tianji
-// @version      0.8.46
-// @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），自动读取游戏物品/商人价/配方等静态数据，支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、收获记录坊市对比与利润（打开时按需刷新行情）、队伍近1小时战斗统计、舆图队友坐标与队友离线提醒、天机阁站内同步
+// @version      0.8.48
+// @description  只读捕获 xxidle 角色存档、装备与坊市行情，并在动作栏/百艺面板显示预计完成时间（含仓库往返与移速），自动读取游戏物品/商人价/配方等静态数据，支持仓库悬停时以原生样式展示佩戴中装备、坊市价格排序与丹药性价比、收获记录坊市对比与利润（打开时按需刷新行情）、队伍近1小时战斗统计、舆图队友坐标、队友离线与区域首领出现提醒、天机阁站内同步
 // @match        https://xxidle.com/*
 // @match        https://www.xxidle.com/*
 // @match        https://cdn.xxidle.com/*
@@ -32,7 +32,7 @@
   const isGame = /(^|\.)xxidle\.com$/i.test(location.hostname);
   const SNAPSHOT_KEY = 'tianji-snapshot-v1';
   const REFRESH_KEY = 'tianji-refresh-request';
-  const SCRIPT_VERSION = '0.8.46';
+  const SCRIPT_VERSION = '0.8.48';
   const BRIDGE_PROTOCOL = 1;
   const SITE_DEFAULT = 'https://xxidle-tianji.pages.dev/';
   const GAME_DATA_KEY = 'tianji-game-data-v1';
@@ -46,6 +46,8 @@
   const dynamicGameMerchant = { items: null, variantPrices: null };
   // 妖兽志增强用的只读静态数据：怪物定义与含基础战斗数值的工作表。
   const dynamicBestiaryData = { monstersById: null, worksById: null };
+  // 首领提醒用的只读静态数据：区域首领、怪物名与出现周期。
+  const dynamicBossData = { grounds: [] };
   // 站点分支会在顶层 return，因此站点侧会用到的可变状态必须在这里先初始化。
   let siteGameDataSyncStarted = false;
 
@@ -111,6 +113,37 @@
       }
     }
     dynamicBestiaryData.monstersById = monstersById;
+    const bossGrounds = [];
+    if (Array.isArray(data.bossGrounds)) {
+      for (const ground of data.bossGrounds) {
+        if (!ground || typeof ground.id !== 'string' || !ground.boss || !ground.boss.schedule) continue;
+        const kindEntry = Array.isArray(ground.kinds) ? ground.kinds[0] : null;
+        const kind = kindEntry && typeof kindEntry.kind === 'string' ? kindEntry.kind : '';
+        const schedule = ground.boss.schedule;
+        const everyMs = Number(schedule.everyMs) || 0;
+        const hours = Array.isArray(schedule.hours)
+          ? schedule.hours.map((value) => Number(value)).filter((value) => Number.isFinite(value))
+          : [];
+        if (!(everyMs > 0) && !hours.length) continue;
+        const monster = monstersById[kind];
+        bossGrounds.push({
+          id: ground.id,
+          groundName: typeof ground.name === 'string' ? ground.name : ground.id,
+          kind,
+          bossName: monster && typeof monster.name === 'string' ? monster.name : (kind || ground.name || ground.id),
+          band: Number(ground.band) || 0,
+          offsetMs: Number(ground.boss.offsetMs) || 0,
+          schedule: {
+            everyMs,
+            windowMs: Number(schedule.windowMs) || 0,
+            noticeMs: Number(schedule.noticeMs) || 0,
+            utcOffsetMs: Number(schedule.utcOffsetMs) || 0,
+            hours,
+          },
+        });
+      }
+    }
+    dynamicBossData.grounds = bossGrounds;
     const worksById = Object.create(null);
     if (Array.isArray(data.works)) {
       for (const work of data.works) {
@@ -393,6 +426,7 @@
     var farms = null;
     var skills = null;
     var xpTable = null;
+    var bossGrounds = null;
     for (var ai = 0; ai < values.length; ai += 1) {
       var arr = values[ai];
       if (!Array.isArray(arr) || arr.length === 0) continue;
@@ -402,6 +436,14 @@
       }
       if (arr.length >= 20 && isObject(first) && typeof first.id === 'string' && typeof first.name === 'string' && typeof first.element === 'string' && first.band !== undefined) {
         if (!monsters || arr.length > monsters.length) monsters = arr;
+      }
+      if (arr.length >= 5 && arr.length <= 80 && isObject(first) && Array.isArray(first.kinds) && isObject(first.boss) && isObject(first.boss.schedule)) {
+        var groundsOk = true;
+        for (var gi = 0; gi < arr.length; gi += 1) {
+          var ground = arr[gi];
+          if (!isObject(ground) || typeof ground.id !== 'string' || !Array.isArray(ground.kinds) || !isObject(ground.boss) || !isObject(ground.boss.schedule)) { groundsOk = false; break; }
+        }
+        if (groundsOk && (!bossGrounds || arr.length > bossGrounds.length)) bossGrounds = arr;
       }
       if (arr.length >= 3 && arr.length <= 60 && isObject(first) && typeof first.seed === 'string' && typeof first.growMs === 'number' && typeof first.yield === 'number') {
         var farmsOk = true;
@@ -436,7 +478,8 @@
       skills: skills || [],
       xpTable: xpTable || [],
       variantPrices: variantPrices || {},
-      extractorVersion: 2,
+      bossGrounds: bossGrounds || [],
+      extractorVersion: 3,
     };
   }
 
@@ -482,14 +525,16 @@
       try { stored = gmGet ? await gmGet(GAME_DATA_KEY, null) : null; } catch (error) {}
       let cachedMatches = false;
       let cacheHasMonsters = false;
+      let cacheHasBossGrounds = false;
       if (!force && stored && stored.fingerprint === info.fingerprint && stored.data) {
         applyDynamicMerchantData(stored.data);
         cachedMatches = true;
         cacheHasMonsters = Array.isArray(stored.data.monsters) && stored.data.monsters.length > 0;
-        if (cacheHasMonsters && page.__TIANJI_BESTIARY_MODULE__) return;
+        cacheHasBossGrounds = Array.isArray(stored.data.bossGrounds) && stored.data.bossGrounds.length > 0;
+        if (cacheHasMonsters && cacheHasBossGrounds && page.__TIANJI_BESTIARY_MODULE__) return;
       }
       const data = await extractGameDataFromGameModule(location.origin + info.dataChunk);
-      if (!cachedMatches || !cacheHasMonsters) {
+      if (!cachedMatches || !cacheHasMonsters || !cacheHasBossGrounds) {
         const envelope = { kind: 'xxidle-game-data', version: 1, fingerprint: info.fingerprint, capturedAt: Date.now(), data };
         if (gmSet) await gmSet(GAME_DATA_KEY, envelope);
       }
@@ -540,6 +585,7 @@
   const MARKET_QUOTES_TTL_MS = 60 * 60 * 1000;
   const state = {
     welcome: null,
+    welcomeAt: 0,
     save: null,
     socket: null,
     reqId: 1000000000,
@@ -964,6 +1010,7 @@
 
     if (data.t === 'welcome') {
       state.welcome = data;
+      state.welcomeAt = Date.now();
       state.monsterTuning = data.monsters || null;
       void ensureGameData(false);
     }
@@ -2485,8 +2532,21 @@
   const NOTIFY_SETTINGS_KEY = 'tianji-notify-settings-v1';
   const FARM_SEEN_KEY = 'tianji-farm-seen-v1';
   const CELEBRATION_SEEN_KEY = 'tianji-celebration-seen-v1';
+  const BOSS_NOTIFIED_KEY = 'tianji-boss-notified-v1';
   const CELEBRATION_TIERS = { 1: '同喜喜帖', 2: '九州礼花', 3: '万仙天灯' };
-  const NOTIFY_DEFAULTS = { idle: true, idleSeconds: 60, farm: true, farmThreshold: 1, celebration: true, teammateOffline: true, teammateOfflineMinutes: 10, wornTooltip: true };
+  const NOTIFY_DEFAULTS = {
+    idle: true,
+    idleSeconds: 60,
+    farm: true,
+    farmThreshold: 1,
+    celebration: true,
+    teammateOffline: true,
+    teammateOfflineMinutes: 10,
+    boss: true,
+    bossMinutes: 5,
+    bossIds: null,
+    wornTooltip: true,
+  };
   let notifySettings = notifyReadSettings();
   let notifyStyleReady = false;
   let idleSince = 0;
@@ -2494,6 +2554,7 @@
   let farmSeen = loadFarmSeen();
   let celebrationBusy = false;
   let celebrationTimer = 0;
+  let bossNotified = loadBossNotified();
 
   function loadFarmSeen() {
     try {
@@ -2525,6 +2586,27 @@
     } catch (e) { /* ignore */ }
   }
 
+  function loadBossNotified() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(BOSS_NOTIFIED_KEY) || '{}');
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+      const out = {};
+      for (const [id, value] of Object.entries(raw)) {
+        const at = Number(value);
+        if (id && Number.isFinite(at) && at > 0) out[id] = at;
+      }
+      return out;
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveBossNotified() {
+    try {
+      localStorage.setItem(BOSS_NOTIFIED_KEY, JSON.stringify(bossNotified));
+    } catch (e) { /* ignore */ }
+  }
+
   function notifyReadSettings() {
     try {
       const raw = JSON.parse(localStorage.getItem(NOTIFY_SETTINGS_KEY) || '{}');
@@ -2536,6 +2618,9 @@
         celebration: raw.celebration !== false,
         teammateOffline: raw.teammateOffline !== false,
         teammateOfflineMinutes: Math.max(1, Math.min(1440, Math.floor(Number(raw.teammateOfflineMinutes) || 10))),
+        boss: raw.boss !== false,
+        bossMinutes: raw.bossMinutes == null ? 5 : Math.max(0, Math.min(600, Math.floor(Number(raw.bossMinutes) || 0))),
+        bossIds: Array.isArray(raw.bossIds) ? raw.bossIds.filter((id) => typeof id === 'string') : null,
         wornTooltip: raw.wornTooltip !== false,
       };
     } catch (e) {
@@ -2616,12 +2701,12 @@
       }
       if (statusEl) statusEl.textContent = `浏览器通知：${permission === 'granted' ? '已允许' : permission === 'denied' ? '已拒绝' : '未授权'}`;
       if (permission === 'granted') {
-        notifySend('天机阁 · 测试通知', '通知功能正常，静候、灵田成熟、喜帖和队友离线会按设置提醒。', 'test');
+        notifySend('天机阁 · 测试通知', '通知功能正常，静候、灵田成熟、喜帖、首领和队友离线会按设置提醒。', 'test');
       }
       return;
     }
     if (notifyHasGm()) {
-      const sent = notifySend('天机阁 · 测试通知', '通知功能正常，静候、灵田成熟、喜帖和队友离线会按设置提醒。', 'test');
+      const sent = notifySend('天机阁 · 测试通知', '通知功能正常，静候、灵田成熟、喜帖、首领和队友离线会按设置提醒。', 'test');
       if (statusEl) statusEl.textContent = sent ? '已通过脚本管理器发送' : '通知发送失败';
       return;
     }
@@ -2649,6 +2734,20 @@
       '.tianji-notify-actions [data-notify-status]{font-size:11px;color:var(--muted,#a89880)}',
       '.tianji-notify-divider{height:1px;margin:16px 0 12px;background:var(--line-dim,#3a352a)}',
       '.tianji-notify-subtitle{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--ink,#eedfbf)}',
+      '.tianji-boss-picker{margin:0 0 14px 24px;padding:8px 10px;border:1px solid rgba(214,176,107,.25);border-radius:6px;background:rgba(0,0,0,.12)}',
+      '.tianji-boss-picker-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px;font-size:11px;color:var(--muted,#a89880)}',
+      '.tianji-boss-picker-head b{color:var(--ink,#eedfbf);font-weight:600}',
+      '.tianji-boss-picker-head .tianji-boss-bulk{padding:1px 6px;font-size:10px;color:var(--muted,#a89880);background:transparent;border:1px solid var(--line,#3a352a);border-radius:4px;cursor:pointer}',
+      '.tianji-boss-picker-head .tianji-boss-bulk:first-of-type{margin-left:auto}',
+      '.tianji-boss-picker-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 10px;max-height:230px;overflow:auto;padding-right:4px;scrollbar-width:thin}',
+      '.tianji-boss-picker-list label{display:flex;align-items:flex-start;gap:6px;font-size:11px;line-height:1.5;cursor:pointer}',
+      '.tianji-boss-picker-list input{width:13px;height:13px;margin-top:2px;flex:0 0 auto;accent-color:var(--jade,#5eead4)}',
+      '.tianji-boss-picker-list label span{display:flex;min-width:0;flex-direction:column}',
+      '.tianji-boss-picker-list label small{color:var(--muted,#a89880);font-size:10px}',
+      '.tianji-boss-group-head{grid-column:1/-1;display:flex;align-items:center;gap:6px;margin-top:5px;padding-top:6px;border-top:1px solid rgba(214,176,107,.16);font-size:10.5px;font-weight:600;color:var(--gold,#d6b06b)}',
+      '.tianji-boss-group-head:first-child{margin-top:0;padding-top:0;border-top:0}',
+      '.tianji-boss-group-head small{font-size:9px;font-weight:400;color:var(--muted,#a89880)}',
+      '.tianji-boss-picker-empty{grid-column:1/-1;padding:4px;font-size:10px;color:var(--muted,#a89880)}',
       '.settings-tabs #tianji-notify-tab.on{color:var(--gold,#d6b06b);background:rgba(214,176,107,.12)}',
       '.settings-window.tianji-notify-ready .settings-tabs{gap:2px}',
       '.settings-window.tianji-notify-ready .settings-tabs button{padding-left:8px;padding-right:8px}',
@@ -2712,6 +2811,39 @@
         notifySaveSettings();
       });
     }
+    const bossMinutesInput = panel.querySelector('[data-boss-minutes]');
+    if (bossMinutesInput) {
+      bossMinutesInput.value = String(notifySettings.bossMinutes);
+      bossMinutesInput.addEventListener('change', () => {
+        const value = Math.max(0, Math.min(600, Math.floor(Number(bossMinutesInput.value) || 0)));
+        bossMinutesInput.value = String(value);
+        notifySettings = { ...notifySettings, bossMinutes: value };
+        notifySaveSettings();
+      });
+    }
+    const bossList = panel.querySelector('[data-boss-notify-list]');
+    if (bossList) {
+      bossList.addEventListener('change', (event) => {
+        const target = event.target;
+        if (!target || typeof target.matches !== 'function' || !target.matches('input[data-boss-id]')) return;
+        const allIds = dynamicBossData.grounds.map((ground) => ground.id);
+        const selected = notifyBossSelectionSet(allIds);
+        const groundId = target.getAttribute('data-boss-id');
+        if (target.checked) selected.add(groundId);
+        else selected.delete(groundId);
+        notifyBossUpdateSelection(panel, selected);
+      });
+    }
+    panel.querySelectorAll('[data-boss-select]').forEach((button) => {
+      button.addEventListener('click', () => {
+        notifySettings = {
+          ...notifySettings,
+          bossIds: button.getAttribute('data-boss-select') === 'all' ? null : [],
+        };
+        notifySaveSettings();
+        notifySyncBossChecks(panel);
+      });
+    });
     const permissionButton = panel.querySelector('[data-notify-permission]');
     if (permissionButton) {
       if (!('Notification' in page)) {
@@ -2776,6 +2908,12 @@
         '  <label><input type="checkbox" data-notify="celebration"><span><b>喜帖 / 礼花</b><small>道友发放新喜帖、礼花或天灯时提醒</small></span></label>',
         '  <label><input type="checkbox" data-notify="teammateOffline"><span><b>队友离线</b><small>队友超过设定时间没有获取到坐标时通过 Windows 通知提醒</small></span></label>',
         '  <label class="tianji-notify-threshold">超过 <input type="number" min="1" max="1440" step="1" data-teammate-timeout-minutes> 分钟未获取到坐标时提醒</label>',
+        '  <label><input type="checkbox" data-notify="boss"><span><b>区域首领出现</b><small>勾选的首领即将出现或已经现身时通过 Windows 通知提醒</small></span></label>',
+        '  <label class="tianji-notify-threshold">提前 <input type="number" min="0" max="600" step="1" data-boss-minutes> 分钟提醒（0 为出现时）</label>',
+        '</div>',
+        '<div class="tianji-boss-picker">',
+        '  <div class="tianji-boss-picker-head"><b>提醒哪些首领</b><span data-boss-count></span><button type="button" class="tianji-boss-bulk" data-boss-select="all">全选</button><button type="button" class="tianji-boss-bulk" data-boss-select="none">清空</button></div>',
+        '  <div class="tianji-boss-picker-list" data-boss-notify-list></div>',
         '</div>',
         '<div class="tianji-notify-actions">',
         '  <button type="button" class="btn" data-notify-test>发送测试通知</button>',
@@ -2794,6 +2932,94 @@
     if (win.classList.contains('tianji-notify-active') && !tab.classList.contains('on')) {
       notifyActivate(win, tab, tabs);
     }
+    notifySyncBossChecks(panel);
+  }
+
+  function notifyBossSelectionSet(allIds) {
+    const ids = notifySettings.bossIds;
+    if (!Array.isArray(ids)) return new Set(allIds);
+    const allowed = new Set(allIds);
+    return new Set(ids.filter((id) => allowed.has(id)));
+  }
+
+  function bossRealmName(band) {
+    const value = Number(band) || 0;
+    if (value >= 1 && value <= 3) return '炼气';
+    if (value === 4 || value === 5) return '筑基';
+    if (value === 6) return '金丹';
+    if (value === 7) return '元婴';
+    return '其他';
+  }
+
+  function notifySyncBossChecks(panel) {
+    const list = panel.querySelector('[data-boss-notify-list]');
+    if (!list) return;
+    const grounds = dynamicBossData.grounds;
+    const signature = grounds.map((ground) => `${ground.id}|${ground.bossName}|${ground.groundName}|${ground.band}`).join(';');
+    if (list.dataset.tianjiBossSignature !== signature) {
+      list.dataset.tianjiBossSignature = signature;
+      list.textContent = '';
+      if (!grounds.length) {
+        const empty = document.createElement('div');
+        empty.className = 'tianji-boss-picker-empty';
+        empty.textContent = '正在等待游戏首领数据；刷新游戏页后会读取首领名单。';
+        list.appendChild(empty);
+      } else {
+        const realmOrder = ['炼气', '筑基', '金丹', '元婴', '其他'];
+        const grouped = new Map();
+        for (const ground of grounds) {
+          const realm = bossRealmName(ground.band);
+          if (!grouped.has(realm)) grouped.set(realm, []);
+          grouped.get(realm).push(ground);
+        }
+        for (const realm of realmOrder) {
+          const group = grouped.get(realm);
+          if (!group || !group.length) continue;
+          const heading = document.createElement('div');
+          heading.className = 'tianji-boss-group-head';
+          const title = document.createElement('span');
+          title.textContent = `${realm}首领`;
+          const count = document.createElement('small');
+          count.textContent = `${group.length} 位`;
+          heading.append(title, count);
+          list.appendChild(heading);
+          for (const ground of group) {
+            const label = document.createElement('label');
+            const input = document.createElement('input');
+            input.type = 'checkbox';
+            input.setAttribute('data-boss-id', ground.id);
+            const text = document.createElement('span');
+            const name = document.createElement('b');
+            name.textContent = ground.bossName;
+            const place = document.createElement('small');
+            place.textContent = ground.groundName;
+            text.append(name, place);
+            label.append(input, text);
+            list.appendChild(label);
+          }
+        }
+      }
+    }
+    list.querySelectorAll('input[data-boss-id]').forEach((input) => {
+      input.checked = notifyBossSelected({ id: input.getAttribute('data-boss-id') });
+    });
+    const count = panel.querySelector('[data-boss-count]');
+    if (count) {
+      const selected = notifyBossSelectionSet(grounds.map((ground) => ground.id));
+      count.textContent = grounds.length ? `已选 ${selected.size} / ${grounds.length}` : '等待游戏数据';
+    }
+  }
+
+  function notifyBossUpdateSelection(panel, selected) {
+    const allIds = dynamicBossData.grounds.map((ground) => ground.id);
+    const allowed = new Set(allIds);
+    const ids = Array.from(selected).filter((id) => allowed.has(id));
+    notifySettings = {
+      ...notifySettings,
+      bossIds: ids.length === allIds.length && allIds.length > 0 ? null : ids,
+    };
+    notifySaveSettings();
+    notifySyncBossChecks(panel);
   }
 
   function notifyCheckEvents() {
@@ -2833,6 +3059,90 @@
       }
     }
     notifyCheckTeammateOffline(now);
+    notifyCheckBosses(now);
+  }
+
+  function notifyBossClockNow(localNow = Date.now()) {
+    const welcome = state.welcome;
+    const at = Number(state.welcomeAt) || 0;
+    let server = welcome ? Number(welcome.serverTime) : NaN;
+    if (Number.isFinite(server) && server > 0 && server < 1e12) server *= 1000;
+    if (Number.isFinite(server) && server > 0 && at > 0) return server + Math.max(0, localNow - at);
+    return localNow;
+  }
+
+  function bossScheduleStarts(schedule, offsetMs, now) {
+    const utc = Number(schedule && schedule.utcOffsetMs) || 0;
+    const offset = Number(offsetMs) || 0;
+    const everyMs = Number(schedule && schedule.everyMs) || 0;
+    const starts = [];
+    if (everyMs > 0) {
+      const base = Math.floor((now + utc - offset) / everyMs);
+      [base - 1, base, base + 1, base + 2].forEach((index) => starts.push(index * everyMs - utc + offset));
+      return starts;
+    }
+    const hours = schedule && Array.isArray(schedule.hours) ? schedule.hours : [];
+    if (!hours.length) return starts;
+    const dayMs = 86400000;
+    const dayIndex = Math.floor((now + utc) / dayMs);
+    for (let day = dayIndex - 1; day <= dayIndex + 1; day += 1) {
+      for (const hour of hours) {
+        const value = Number(hour);
+        if (Number.isFinite(value)) starts.push(day * dayMs - utc + value * 3600000 + offset);
+      }
+    }
+    starts.sort((left, right) => left - right);
+    return starts;
+  }
+
+  function bossReminderEvent(ground, now) {
+    const schedule = ground.schedule || {};
+    const windowMs = Number(schedule.windowMs) || 0;
+    if (!(windowMs > 0)) return null;
+    const starts = bossScheduleStarts(schedule, ground.offsetMs, now);
+    let next = null;
+    for (const startsAt of starts) {
+      if (now >= startsAt && now < startsAt + windowMs) return { active: true, startsAt, endsAt: startsAt + windowMs };
+      if (startsAt > now && (next == null || startsAt < next)) next = startsAt;
+    }
+    if (next == null) return null;
+    return { active: false, startsAt: next, endsAt: next + windowMs };
+  }
+
+  function notifyBossSelected(ground) {
+    const ids = notifySettings.bossIds;
+    return !Array.isArray(ids) || ids.includes(ground.id);
+  }
+
+  function notifyCheckBosses(localNow = Date.now()) {
+    if (!notifySettings.boss) return;
+    const grounds = dynamicBossData.grounds;
+    if (!Array.isArray(grounds) || !grounds.length) return;
+    const now = notifyBossClockNow(localNow);
+    const leadMs = Math.max(0, Math.min(600, Number(notifySettings.bossMinutes) || 0)) * 60000;
+    for (const ground of grounds) {
+      if (!notifyBossSelected(ground)) continue;
+      const event = bossReminderEvent(ground, now);
+      if (!event) continue;
+      if (bossNotified[ground.id] === event.startsAt) continue;
+      if (!event.active) {
+        if (event.startsAt - now > leadMs) continue;
+        const minutes = Math.max(1, Math.ceil((event.startsAt - now) / 60000));
+        const clock = new Date(event.startsAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+        const sent = notifySend('天机阁 · 首领即将出现', `${ground.bossName}（${ground.groundName}）将在约 ${minutes} 分钟后出现（${clock}）。`, `boss-${ground.id}-${event.startsAt}`);
+        if (sent) {
+          bossNotified[ground.id] = event.startsAt;
+          saveBossNotified();
+        }
+      } else {
+        const clock = new Date(event.endsAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+        const sent = notifySend('天机阁 · 首领出现', `${ground.bossName}（${ground.groundName}）已经出现，约 ${clock} 离去。`, `boss-${ground.id}-${event.startsAt}`);
+        if (sent) {
+          bossNotified[ground.id] = event.startsAt;
+          saveBossNotified();
+        }
+      }
+    }
   }
 
   function scheduleCelebrationCheck() {
@@ -5188,6 +5498,29 @@ const GEAR_SET_DEFS = {
         stale: marketQuotesStale(),
         cachedOnly: !!(state.marketCachedAt && state.marketCachedAt === state.marketQuotesAt),
         itemCount: state.marketItems.size,
+      };
+    },
+    get bossReminders() {
+      const now = notifyBossClockNow(Date.now());
+      return {
+        enabled: !!notifySettings.boss,
+        minutes: notifySettings.bossMinutes,
+        selectedAll: notifySettings.bossIds === null,
+        selected: Array.isArray(notifySettings.bossIds) ? notifySettings.bossIds.slice() : null,
+        now,
+        grounds: dynamicBossData.grounds.map((ground) => {
+          const event = bossReminderEvent(ground, now);
+          return {
+            id: ground.id,
+            bossName: ground.bossName,
+            groundName: ground.groundName,
+            selected: notifyBossSelected(ground),
+            startsAt: event ? event.startsAt : null,
+            endsAt: event ? event.endsAt : null,
+            active: event ? event.active : false,
+            notifiedAt: bossNotified[ground.id] ?? null,
+          };
+        }),
       };
     },
   };
