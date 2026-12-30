@@ -1,0 +1,1947 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#edf3f2">
+<title>乐谱 A4 · 手机离线排版</title>
+<style>
+    :root {
+        --ink: #142a31;
+        --muted: #63767a;
+        --line: #dce6e4;
+        --paper: #ffffff;
+        --bg: #edf3f2;
+        --teal: #0d6b62;
+        --teal-dark: #084f49;
+        --teal-soft: #e3f2ee;
+        --warm: #d47e36;
+        --warm-soft: #fff2e5;
+        --danger: #a93d32;
+        --radius: 20px;
+        --shadow: 0 12px 36px rgba(22, 51, 55, .08);
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+        margin: 0;
+        color: var(--ink);
+        background:
+            radial-gradient(circle at 7% -5%, rgba(13,107,98,.10), transparent 32rem),
+            radial-gradient(circle at 100% 8%, rgba(212,126,54,.08), transparent 28rem),
+            var(--bg);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                     "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+        line-height: 1.55;
+        min-height: 100vh;
+        -webkit-font-smoothing: antialiased;
+        overflow-wrap: anywhere;
+    }
+    button, input { font: inherit; }
+    button, label, input[type="range"], input[type="checkbox"] { -webkit-tap-highlight-color: transparent; }
+    button { color: inherit; }
+    button:focus-visible, label:focus-within, input:focus-visible, summary:focus-visible {
+        outline: 3px solid rgba(13,107,98,.35);
+        outline-offset: 3px;
+    }
+    #app { width: min(100%, 920px); margin: 0 auto; padding: 0 14px 34px; }
+
+    /* ---------- header ---------- */
+    .hero { padding: 30px 8px 20px; position: relative; }
+    .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .eyebrow { margin: 0; color: var(--teal); font-weight: 750; letter-spacing: .11em; font-size: 12px; }
+    .offline-pill {
+        display: inline-flex; align-items: center; gap: 6px; flex: none;
+        color: #365c55; background: rgba(255,255,255,.68); border: 1px solid rgba(13,107,98,.16);
+        border-radius: 999px; padding: 5px 10px; font-size: 12px; font-weight: 650;
+        backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    }
+    .offline-pill svg { width: 13px; height: 13px; }
+    .hero h1 { margin: 12px 0 8px; font-size: clamp(32px, 8.6vw, 54px); line-height: 1.08; letter-spacing: -.045em; font-weight: 820; }
+    .hero h1 span { color: var(--teal); }
+    .lede { margin: 0; max-width: 36em; color: #4d6266; font-size: 15px; }
+    .hero-mark {
+        position: absolute; right: 12px; top: 82px; width: 96px; height: 96px; opacity: .12; pointer-events: none;
+        color: var(--teal);
+    }
+    @media (max-width: 520px) { .hero-mark { width: 72px; height: 72px; top: 88px; right: 4px; opacity: .09; } }
+
+    /* ---------- cards ---------- */
+    .card {
+        background: rgba(255,255,255,.94); border: 1px solid rgba(199,215,212,.77);
+        border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px;
+        margin: 0 0 14px; animation: rise .28s ease both;
+    }
+    @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    .card-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
+    .step {
+        flex: none; width: 26px; height: 26px; border-radius: 9px; background: var(--teal); color: white;
+        display: grid; place-items: center; font-size: 13px; font-weight: 800; margin-top: 1px;
+    }
+    .card h2 { font-size: 18px; margin: 0; letter-spacing: -.01em; line-height: 1.45; }
+    .card-head-copy { flex: 1; min-width: 0; }
+    .card-sub { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+    .count-badge {
+        flex: none; border-radius: 999px; background: var(--teal-soft); color: var(--teal-dark);
+        font-weight: 750; font-size: 12px; padding: 4px 9px; white-space: nowrap; margin-top: 2px;
+    }
+    @media (min-width: 720px) { .card { padding: 22px; margin-bottom: 16px; } .card h2 { font-size: 19px; } }
+
+    /* ---------- import ---------- */
+    .dropzone {
+        display: flex; align-items: center; justify-content: center; gap: 13px; width: 100%;
+        border: 1.6px dashed #9dbbb5; border-radius: 15px; background: #f7fbfa;
+        min-height: 86px; padding: 14px 16px; cursor: pointer; text-align: left;
+        transition: border-color .18s, background .18s, transform .18s;
+    }
+    .dropzone:hover, .dropzone.dragover { border-color: var(--teal); background: var(--teal-soft); }
+    .dropzone:active { transform: scale(.992); }
+    .plus-disc { flex: none; width: 42px; height: 42px; border-radius: 14px; background: var(--teal); color: white; display: grid; place-items: center; box-shadow: 0 6px 14px rgba(13,107,98,.22); }
+    .plus-disc svg { width: 22px; height: 22px; }
+    .drop-main { font-weight: 780; font-size: 15.5px; color: var(--ink); }
+    .drop-sub { display: block; margin-top: 2px; color: var(--muted); font-size: 12.5px; }
+    #fileInput { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+    .file-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+    .file-row {
+        display: flex; align-items: center; gap: 10px; background: #f9fbfb; border: 1px solid #e2eae9;
+        border-radius: 14px; padding: 8px 9px; min-width: 0;
+    }
+    .file-order { flex: none; width: 23px; text-align: center; color: var(--teal); font-weight: 800; font-size: 13px; }
+    .file-thumb {
+        flex: none; width: 38px; height: 50px; border-radius: 7px; overflow: hidden;
+        background: #eaf2f5; display: grid; place-items: center; border: 1px solid rgba(20,42,49,.07);
+    }
+    .file-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .file-copy { flex: 1; min-width: 0; }
+    .file-name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 690; font-size: 13.5px; }
+    .file-meta { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+    .file-actions { flex: none; display: flex; gap: 1px; }
+    .mini-btn {
+        background: transparent; border: 1px solid transparent; border-radius: 9px; min-width: 33px; height: 42px;
+        display: grid; place-items: center; cursor: pointer; color: #536b6e; font-size: 14px; font-weight: 700; line-height: 1;
+    }
+    .mini-btn:hover:not(:disabled) { background: #e9f2f0; color: var(--teal-dark); }
+    .mini-btn.danger:hover:not(:disabled) { background: #fbeae7; color: var(--danger); }
+    .mini-btn:disabled { opacity: .25; cursor: default; }
+    .list-hint { margin: 9px 2px 0; font-size: 12px; color: var(--muted); }
+
+    /* ---------- editable score blocks ---------- */
+    .blocks-intro { margin: 0 0 9px; color: #526a6d; font-size: 12.5px; }
+    .blocks-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 9px; padding: 8px 10px; background: #f2f8f6; border-radius: 10px; }
+    #blocksSummary { color: #315754; font-size: 12.5px; font-weight: 720; }
+    .blocks-meta-row .link-btn { padding: 2px; font-size: 12px; }
+    .block-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+    @media (min-width: 760px) { .block-list { grid-template-columns: 1fr 1fr; } }
+    .block-item {
+        display: flex; align-items: center; gap: 9px; min-width: 0; padding: 7px 8px;
+        border: 1px solid #dfeae8; border-radius: 13px; background: #fbfdfd; transition: background .15s, border-color .15s;
+    }
+    .block-item:hover { border-color: #bdd9d4; background: #f7fcfb; }
+    .block-item.excluded { background: #f3f5f5; border-style: dashed; }
+    .block-item.excluded .block-thumb, .block-item.excluded .block-main { opacity: .46; filter: grayscale(.35); }
+    .block-thumb {
+        flex: none; width: 102px; height: 58px; padding: 3px; border-radius: 8px; overflow: hidden;
+        background: #e9f2f5; border: 1px solid rgba(20,42,49,.08); display: grid; place-items: center; cursor: pointer;
+    }
+    .block-thumb canvas { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; border-radius: 2px; box-shadow: 0 1px 3px rgba(20,42,49,.12); }
+    .block-main { flex: 1; min-width: 0; cursor: pointer; }
+    .block-title-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
+    .block-name { font-size: 13px; font-weight: 790; white-space: nowrap; }
+    .block-tag { display: inline-block; border-radius: 999px; background: #e7f3f0; color: var(--teal-dark); padding: 1px 6px; font-size: 9.5px; font-weight: 750; line-height: 1.55; white-space: nowrap; }
+    .block-tag.edited { background: #fff0dc; color: #8a5018; }
+    .block-tag.removed { background: #f3dedb; color: #8b3c32; }
+    .block-meta { display: block; color: var(--muted); font-size: 10.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .block-actions { flex: none; display: flex; flex-direction: column; gap: 4px; }
+    .block-action { border: 1px solid #cbded9; border-radius: 8px; background: #f6fbfa; color: #2a5552; font-size: 11px; font-weight: 750; padding: 5px 8px; min-height: 29px; cursor: pointer; white-space: nowrap; }
+    .block-action:hover { background: var(--teal-soft); }
+    .block-action.remove { color: #8a4137; border-color: #ead3ce; background: #fff9f7; }
+    .block-action.remove:hover { background: #fbeae7; }
+    .block-action.restore { color: var(--teal-dark); }
+    .blocks-tip { margin: 10px 2px 0; color: var(--muted); font-size: 11.5px; }
+
+    /* ---------- settings ---------- */
+    .settings-grid { display: grid; gap: 13px; }
+    .page-picker {
+        display: flex; align-items: center; flex-wrap: wrap; gap: 12px 15px;
+        background: linear-gradient(135deg, #e6f4f0, #f2faf8); border: 1px solid #bfddd6;
+        border-radius: 16px; padding: 12px 13px; margin-bottom: 13px;
+    }
+    .page-picker-copy { flex: 1 1 170px; min-width: 0; }
+    .page-kicker { display: block; color: var(--teal-dark); font-size: 11px; font-weight: 780; letter-spacing: .08em; margin-bottom: 1px; }
+    .page-recommendation { display: block; font-size: 20px; line-height: 1.28; letter-spacing: -.02em; font-weight: 820; color: var(--ink); }
+    .page-reason { display: block; color: #536d6c; font-size: 11.5px; margin-top: 2px; line-height: 1.45; }
+    .page-stepper { flex: none; display: inline-flex; align-items: center; gap: 0; background: white; border: 1px solid #c4dcd7; border-radius: 12px; overflow: hidden; box-shadow: 0 3px 9px rgba(13,107,98,.07); margin-left: auto; }
+    .page-stepper button {
+        width: 42px; height: 46px; border: 0; background: white; color: var(--teal-dark);
+        font-size: 23px; line-height: 1; font-weight: 500; cursor: pointer;
+    }
+    .page-stepper button:hover:not(:disabled) { background: var(--teal-soft); }
+    .page-stepper button:active:not(:disabled) { background: #d4ebe5; }
+    .page-stepper button:disabled { opacity: .28; cursor: default; }
+    .page-stepper input {
+        width: 45px; height: 46px; border: 0; border-left: 1px solid #d5e5e1; border-right: 1px solid #d5e5e1;
+        text-align: center; background: #fbfefd; color: var(--ink); font-size: 17px; font-weight: 800;
+        -moz-appearance: textfield; appearance: textfield; padding: 0;
+    }
+    .page-stepper input::-webkit-inner-spin-button, .page-stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    .page-picker .link-btn { flex: 0 0 auto; margin-left: auto; padding: 4px 2px; }
+    @media (max-width: 370px) { .page-stepper input { width: 39px; } .page-stepper button { width: 38px; } }
+    .setting {
+        display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px;
+        background: #f8fbfa; border: 1px solid #e1ebe9; border-radius: 14px; padding: 11px 13px 8px;
+    }
+    .setting-name { font-size: 13.5px; font-weight: 750; }
+    .setting-desc { grid-column: 1; color: var(--muted); font-size: 11.5px; margin-top: -2px; }
+    .setting-value { grid-column: 2; grid-row: 1 / span 2; font-size: 13px; font-weight: 800; color: var(--teal-dark); font-variant-numeric: tabular-nums; background: var(--teal-soft); border-radius: 8px; padding: 4px 8px; white-space: nowrap; }
+    .setting input[type="range"] { grid-column: 1 / -1; width: 100%; height: 30px; margin: 5px 0 0; accent-color: var(--teal); cursor: pointer; }
+    .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 13px; background: #f8fbfa; border: 1px solid #e1ebe9; border-radius: 14px; cursor: pointer; }
+    .switch-copy strong { display: block; font-size: 13.5px; }
+    .switch-copy small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+    .switch { position: relative; flex: none; width: 46px; height: 28px; }
+    .switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+    .switch-track { position: absolute; inset: 0; background: #c5d3d1; border-radius: 99px; transition: .18s background; pointer-events: none; }
+    .switch-track::after { content: ""; position: absolute; width: 22px; height: 22px; border-radius: 50%; top: 3px; left: 3px; background: white; box-shadow: 0 2px 5px rgba(20,42,49,.22); transition: transform .18s; }
+    .switch input:checked + .switch-track { background: var(--teal); }
+    .switch input:checked + .switch-track::after { transform: translateX(18px); }
+    .settings-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 11px; font-size: 11.5px; color: var(--muted); }
+    .link-btn { border: 0; background: transparent; padding: 6px 3px; color: var(--teal-dark); font-weight: 700; cursor: pointer; font-size: 12.5px; text-decoration: underline; text-decoration-color: rgba(13,107,98,.28); text-underline-offset: 3px; }
+    @media (min-width: 700px) { .settings-grid { grid-template-columns: 1fr 1fr; } .switch-row { grid-column: 1 / -1; } }
+
+    /* ---------- results ---------- */
+    .summary-line { color: #4c6364; font-size: 13px; margin: 0; }
+    .notice { border-radius: 12px; padding: 9px 11px; margin-top: 10px; font-size: 12.5px; line-height: 1.55; }
+    .notice.ok { background: var(--teal-soft); color: #164e48; }
+    .notice.warn { background: var(--warm-soft); color: #7a4b20; }
+    .notice.error { background: #fae9e6; color: #813128; }
+    .preview-grid { display: grid; gap: 16px; margin-top: 15px; }
+    @media (min-width: 700px) { .preview-grid { grid-template-columns: 1fr 1fr; align-items: start; } }
+    .sheet-card { min-width: 0; }
+    .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 7px; padding: 0 2px; }
+    .sheet-title { font-weight: 800; font-size: 13.5px; }
+    .sheet-meta { display: block; color: var(--muted); font-size: 11px; font-weight: 500; margin-top: 1px; }
+    .png-btn { border: 1px solid #cbdcd9; background: #f8fbfa; color: var(--teal-dark); border-radius: 8px; padding: 6px 8px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+    .png-btn:hover { background: var(--teal-soft); }
+    .sheet-stage { border-radius: 4px; background: #dfe9e8; padding: 7px; box-shadow: 0 0 0 1px #d6e2e0 inset; }
+    .sheet-canvas { display: block; width: 100%; height: auto; background: white; border-radius: 1px; box-shadow: 0 5px 15px rgba(20,42,49,.13); }
+    .export-panel { margin-top: 17px; padding-top: 15px; border-top: 1px solid var(--line); }
+    .export-primary {
+        display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 52px;
+        border: 0; border-radius: 14px; cursor: pointer; color: white; font-size: 16px; font-weight: 780;
+        background: linear-gradient(135deg, #0f766c, #0a5a53); box-shadow: 0 9px 20px rgba(13,107,98,.24);
+        transition: transform .15s, filter .15s;
+    }
+    .export-primary:hover { filter: brightness(1.05); }
+    .export-primary:active { transform: translateY(1px) scale(.994); }
+    .export-primary svg { width: 19px; height: 19px; }
+    .export-secondary-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+    .export-secondary {
+        flex: 1 1 112px; min-height: 43px; border: 1px solid #cfddda; border-radius: 11px; background: #f5faf9;
+        padding: 9px 8px; color: #315653; font-size: 12.5px; font-weight: 700; cursor: pointer;
+    }
+    .export-secondary:hover { background: var(--teal-soft); }
+    .export-hint { color: var(--muted); font-size: 11.5px; margin: 9px 2px 0; text-align: center; }
+    details.howto { margin-top: 11px; color: var(--muted); font-size: 12px; }
+    details.howto summary { cursor: pointer; color: #50696b; font-weight: 650; padding: 4px 0; }
+    details.howto p { margin: 4px 0 0; padding: 8px 10px; background: #f6f9f9; border-radius: 9px; }
+    footer.page-foot { padding: 10px 12px 22px; text-align: center; color: #738586; font-size: 11.5px; }
+
+    /* ---------- overlays ---------- */
+    .busy {
+        position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 20px;
+        background: rgba(15,34,38,.44); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+    }
+    .busy-box { background: white; border-radius: 18px; padding: 22px 25px; box-shadow: 0 20px 60px rgba(0,0,0,.22); text-align: center; min-width: 190px; }
+    .spinner { width: 30px; height: 30px; margin: 0 auto 11px; border-radius: 50%; border: 3px solid #d9e8e5; border-top-color: var(--teal); animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .busy-text { font-size: 13.5px; font-weight: 650; color: #284849; }
+    .toast {
+        position: fixed; z-index: 70; left: 50%; bottom: max(22px, env(safe-area-inset-bottom));
+        transform: translateX(-50%) translateY(10px); max-width: min(88vw, 480px);
+        background: #17363a; color: white; padding: 10px 15px; border-radius: 11px;
+        font-size: 13px; box-shadow: 0 8px 28px rgba(0,0,0,.22); opacity: 0; pointer-events: none;
+        transition: opacity .2s, transform .2s; text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* ---------- block fine-tune dialog ---------- */
+    body.editor-open { overflow: hidden; }
+    .editor-overlay {
+        position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center;
+        background: rgba(11,31,35,.52); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+    }
+    .editor-panel {
+        width: min(100%, 680px); max-height: 95vh; max-height: 95dvh; display: flex; flex-direction: column;
+        background: #fff; border-radius: 22px 22px 0 0; box-shadow: 0 -12px 45px rgba(0,0,0,.25); overflow: hidden;
+    }
+    @media (min-width: 720px) { .editor-overlay { align-items: center; padding: 20px; } .editor-panel { border-radius: 22px; } }
+    .editor-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 16px 11px; border-bottom: 1px solid #e4eceb; }
+    .editor-kicker { margin: 0; color: var(--teal); font-size: 10px; letter-spacing: .1em; font-weight: 780; }
+    .editor-head h3 { margin: 0; font-size: 19px; line-height: 1.35; }
+    .editor-done { flex: none; border: 0; border-radius: 10px; background: var(--teal); color: white; font-weight: 760; font-size: 13.5px; padding: 9px 17px; min-height: 41px; cursor: pointer; }
+    .editor-scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 11px 15px calc(18px + env(safe-area-inset-bottom)); }
+    .editor-help { margin: 0 0 8px; color: #526a6d; font-size: 12px; }
+    .editor-stage { background: #dce9e9; border-radius: 12px; padding: 6px; border: 1px solid #cedfdd; text-align: center; }
+    .editor-canvas { display: block; width: auto; height: auto; max-width: 100%; max-height: 55vh; max-height: 55dvh; margin: 0 auto; border-radius: 3px; touch-action: none; cursor: ns-resize; user-select: none; -webkit-user-select: none; box-shadow: 0 3px 12px rgba(20,42,49,.14); }
+    .editor-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; margin: 7px 0 9px; color: #536c70; font-size: 11px; }
+    .edge-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+    .edge-dot.top { background: #0fa596; }
+    .edge-dot.bottom { background: #e16934; }
+    .edge-dot.split { background: #e49a15; }
+    .boundary-box { border: 1px solid #dde9e7; border-radius: 12px; background: #f8fbfa; overflow: hidden; }
+    .boundary-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; padding: 7px 8px; }
+    .boundary-row + .boundary-row { border-top: 1px dashed #d9e5e3; }
+    .boundary-label { width: 55px; flex: none; color: #405c5e; font-size: 11.5px; font-weight: 750; white-space: nowrap; }
+    .boundary-nudges { display: inline-flex; gap: 3px; }
+    .pixel-btn { height: 35px; min-width: 35px; padding: 0 5px; border-radius: 8px; border: 1px solid #cbdcd9; background: white; color: #315754; font-size: 11.5px; font-weight: 740; cursor: pointer; font-variant-numeric: tabular-nums; }
+    .pixel-btn:hover { background: var(--teal-soft); }
+    .pixel-btn:active { background: #d3ebe5; }
+    .boundary-number { width: 54px; height: 35px; margin-left: auto; border: 1px solid #cbdcd9; border-radius: 8px; background: #fff; color: var(--ink); text-align: center; font-size: 12.5px; font-weight: 760; padding: 0 2px; -moz-appearance: textfield; appearance: textfield; }
+    .boundary-number::-webkit-inner-spin-button, .boundary-number::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    .editor-summary { margin: 7px 2px 0; color: var(--muted); font-size: 11.5px; }
+    .editor-arrange { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 10px; }
+    .editor-tool { min-height: 40px; border: 1px solid #c9dcd9; border-radius: 10px; background: #f7fbfa; color: #2d5653; font-size: 12px; font-weight: 730; cursor: pointer; padding: 6px 8px; }
+    .editor-tool:hover:not(:disabled) { background: var(--teal-soft); }
+    .editor-tool:disabled { opacity: .35; cursor: default; }
+    .editor-tool.danger { color: #904137; border-color: #ebd5d0; background: #fff9f7; }
+    .editor-tool.wide { grid-column: 1 / -1; }
+    .split-box { margin-top: 10px; padding: 10px 11px; background: #fff8ec; border: 1px solid #efd8b7; border-radius: 12px; }
+    .split-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; }
+    .split-title strong { font-size: 12.5px; }
+    .split-title span { color: #7b6b55; font-size: 11px; }
+    .split-start { width: 100%; margin-top: 7px; min-height: 38px; border: 1px solid #e2c8a2; border-radius: 9px; background: #fff; color: #855518; font-size: 12.5px; font-weight: 750; cursor: pointer; }
+    .split-start:hover { background: #fff2dd; }
+    .split-help { margin: 0 0 5px; color: #715e46; font-size: 11px; }
+    .split-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .split-hint { margin: 6px 1px 0; font-size: 11px; color: #36615c; }
+    .split-hint.warn { color: #9b4b22; font-weight: 680; }
+    .split-actions { display: flex; gap: 7px; margin-top: 8px; }
+    .split-actions button { flex: 1; min-height: 39px; border-radius: 9px; border: 1px solid #d8c8b2; background: #fff; color: #6a5a45; font-size: 12.5px; font-weight: 740; cursor: pointer; }
+    .split-actions .split-go { background: #c97a15; border-color: #c97a15; color: white; }
+    .split-actions .split-go:hover { background: #b66a0c; }
+
+    /* ---------- print: exactly the generated A4 pages ---------- */
+    #printArea { display: none; }
+    @page { size: A4 portrait; margin: 0; }
+    @media print {
+        html, body { margin: 0 !important; padding: 0 !important; background: white !important; width: 210mm; }
+        body > *:not(#printArea) { display: none !important; }
+        #printArea { display: block !important; }
+        #printArea .print-sheet {
+            width: 210mm; height: 297mm; display: block; overflow: hidden;
+            break-after: page; page-break-after: always; break-inside: avoid; page-break-inside: avoid;
+        }
+        #printArea .print-sheet:last-child { break-after: auto; page-break-after: auto; }
+        #printArea img { display: block; width: 210mm; height: 297mm; object-fit: fill; }
+    }
+</style>
+</head>
+<body>
+<div id="app">
+    <header class="hero">
+        <div class="hero-top">
+            <p class="eyebrow">手机离线排版页</p>
+            <span class="offline-pill">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+                本机处理 · 不联网
+            </span>
+        </div>
+        <h1>乐谱 <span>A4 排版</span></h1>
+        <p class="lede">选入乐谱截图，先自动拆成独立谱块，可逐块精修、删除、调顺序，再收紧空白排成可直接打印的 A4。不用 Word，也不用上传图片。</p>
+        <svg class="hero-mark" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
+            <path d="M12 26h96M12 42h78M12 58h96M12 74h72M12 90h96M12 106h82"/>
+            <circle cx="34" cy="24" r="4.5" fill="currentColor" stroke="none"/><circle cx="67" cy="40" r="4.5" fill="currentColor" stroke="none"/>
+            <circle cx="84" cy="56" r="4.5" fill="currentColor" stroke="none"/><circle cx="45" cy="72" r="4.5" fill="currentColor" stroke="none"/>
+            <circle cx="96" cy="88" r="4.5" fill="currentColor" stroke="none"/>
+        </svg>
+    </header>
+
+    <main>
+        <section class="card" id="importCard" aria-labelledby="importTitle">
+            <div class="card-head">
+                <span class="step" aria-hidden="true">1</span>
+                <div class="card-head-copy">
+                    <h2 id="importTitle">放入乐谱图片</h2>
+                    <p class="card-sub">可一次选多张；按下面显示的顺序从上到下排版。</p>
+                </div>
+                <span class="count-badge" id="fileCount" hidden>0 张</span>
+            </div>
+            <label class="dropzone" id="dropzone" for="fileInput">
+                <span class="plus-disc" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                </span>
+                <span>
+                    <span class="drop-main">选择乐谱图片</span>
+                    <span class="drop-sub">从相册选择或拍照 · JPG / PNG 等图片格式</span>
+                </span>
+            </label>
+            <input id="fileInput" type="file" accept="image/*" multiple aria-label="选择乐谱图片，可多选">
+            <ul class="file-list" id="fileList" aria-label="已选图片顺序"></ul>
+            <p class="list-hint" id="listHint" hidden>用 × 移除整张图片。每张图里的谱块可在下一步逐个精修、删除和调整顺序。</p>
+        </section>
+
+        <section class="card" id="blocksCard" aria-labelledby="blocksTitle" hidden>
+            <div class="card-head">
+                <span class="step" aria-hidden="true">2</span>
+                <div class="card-head-copy">
+                    <h2 id="blocksTitle">检查、精修谱块</h2>
+                    <p class="card-sub">先一块一块看清楚，再拼接。点缩略图或“精修”可改边界、拆分、合并或移动。</p>
+                </div>
+                <span class="count-badge" id="blockCountBadge" hidden></span>
+            </div>
+            <p class="blocks-intro" id="blocksIntro">已自动把图片分成独立谱块。删除只影响本次 PDF，不会改原图，也随时可以恢复。</p>
+            <div class="blocks-meta-row">
+                <span id="blocksSummary"></span>
+                <button type="button" class="link-btn" id="restoreAutoBlocks">恢复自动识别结果</button>
+            </div>
+            <ol class="block-list" id="blockList" aria-label="识别出的谱块，按拼接顺序排列"></ol>
+            <p class="blocks-tip">编号就是拼接顺序。点一块进入精修：拖上下边界裁掉多余边缘，把夹在一起的乐谱拆开，或合并误分的相邻两块。</p>
+        </section>
+
+        <section class="card" id="settingsCard" aria-labelledby="settingsTitle" hidden>
+            <div class="card-head">
+                <span class="step" aria-hidden="true">3</span>
+                <div class="card-head-copy">
+                    <h2 id="settingsTitle">调整留白</h2>
+                    <p class="card-sub">程序会先推荐一个页数；下面的留白默认值已经适合大多数手机截图。</p>
+                </div>
+            </div>
+            <div class="page-picker" id="pagePicker">
+                <div class="page-picker-copy">
+                    <span class="page-kicker">目标页数</span>
+                    <strong class="page-recommendation" id="pageRecommendation" aria-live="polite">正在计算…</strong>
+                    <small class="page-reason" id="pageReason">按字号清晰度和用纸量推荐</small>
+                </div>
+                <div class="page-stepper">
+                    <button type="button" id="pageMinus" aria-label="减少一页">−</button>
+                    <input id="pageCountInput" type="number" inputmode="numeric" pattern="[0-9]*" min="1" step="1" value="2" aria-label="PDF 页数">
+                    <button type="button" id="pagePlus" aria-label="增加一页">＋</button>
+                </div>
+                <button type="button" class="link-btn" id="useRecommended" hidden>用回推荐</button>
+            </div>
+            <div class="settings-grid">
+                <label class="setting" for="gapRange">
+                    <span class="setting-name">谱块间距</span>
+                    <span class="setting-desc">相邻两行乐谱之间保留的留白</span>
+                    <output class="setting-value" id="gapVal" for="gapRange">6.0 mm</output>
+                    <input type="range" id="gapRange" min="3" max="12" step="0.5" value="6">
+                </label>
+                <label class="setting" for="marginRange">
+                    <span class="setting-name">最小页边距</span>
+                    <span class="setting-desc">纸张四周至少留出的空白</span>
+                    <output class="setting-value" id="marginVal" for="marginRange">8 mm</output>
+                    <input type="range" id="marginRange" min="4" max="20" step="1" value="8">
+                </label>
+                <label class="switch-row" for="cleanPaper">
+                    <span class="switch-copy">
+                        <strong>淡化灰色阴影，统一纸底</strong>
+                        <small>自动校正截图下方的灰暗渐变，让各谱块拼在一起底色一致；不改音符和歌词。</small>
+                    </span>
+                    <span class="switch">
+                        <input type="checkbox" id="cleanPaper" checked>
+                        <span class="switch-track" aria-hidden="true"></span>
+                    </span>
+                </label>
+            </div>
+            <div class="settings-foot">
+                <span>只压大段空白，不会把音符或歌词压到一起。</span>
+                <button type="button" class="link-btn" id="resetSettings">恢复默认</button>
+            </div>
+        </section>
+
+        <section class="card" id="resultCard" aria-labelledby="resultTitle" aria-live="polite" hidden>
+            <div class="card-head">
+                <span class="step" aria-hidden="true">4</span>
+                <div class="card-head-copy">
+                    <h2 id="resultTitle">检查并保存</h2>
+                    <p class="summary-line" id="summaryLine">正在分析…</p>
+                </div>
+                <span class="count-badge" id="resultBadge" hidden></span>
+            </div>
+            <div class="notice ok" id="statusNotice" role="status"></div>
+            <div class="notice error" id="errorNotice" role="alert" hidden></div>
+            <div class="preview-grid" id="previewGrid"></div>
+
+            <div class="export-panel" id="exportPanel">
+                <button type="button" class="export-primary" id="btnSavePdf">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5"/><path d="M5 20h14"/></svg>
+                    <span id="savePdfLabel">保存 A4 PDF</span>
+                </button>
+                <div class="export-secondary-row">
+                    <button type="button" class="export-secondary" id="btnSharePdf" hidden>分享 PDF…</button>
+                    <button type="button" class="export-secondary" id="btnPrint">打印</button>
+                </div>
+                <p class="export-hint" id="exportHint">PDF 为 200 dpi、真实 A4 尺寸，直接打印选“实际大小 / 100%”。</p>
+                <details class="howto">
+                    <summary>它是怎么排的？</summary>
+                    <p>程序按水平方向寻找连续有内容的谱行，把一整段乐谱识别为一个“谱块”；只有谱块之间的大空白会被收紧并统一间距。所有谱块只做等比缩小，不改宽高比、不擦除内容。<br><br>推荐页数的规则：依次试排 1、2、3…页，取“字号至少保留为满宽约 95%”的最少页数，尽量在看得清的前提下少用纸。你也可以用页数框旁边的 − / ＋ 或直接输入数字改成其他页数；页数太少时程序会提示字号偏小。</p>
+                </details>
+            </div>
+        </section>
+    </main>
+    <footer class="page-foot">单文件离线运行 · 图片、预览和 PDF 都只在这台设备上处理</footer>
+</div>
+
+<div class="editor-overlay" id="editorOverlay" hidden>
+    <section class="editor-panel" id="editorPanel" role="dialog" aria-modal="true" aria-labelledby="editorTitle">
+        <div class="editor-head">
+            <div>
+                <p class="editor-kicker">谱块精修</p>
+                <h3 id="editorTitle">谱块 01</h3>
+            </div>
+            <button type="button" class="editor-done" id="editorClose">完成</button>
+        </div>
+        <div class="editor-scroll" id="editorScroll">
+            <p class="editor-help">拖动图上的青绿上边界 / 橙色下边界，或用下方按钮逐像素微调。只保留两条线之间的部分。</p>
+            <div class="editor-stage"><canvas class="editor-canvas" id="editorCanvas"></canvas></div>
+            <div class="editor-legend">
+                <span><i class="edge-dot top"></i>上边界：从这里开始保留</span>
+                <span><i class="edge-dot bottom"></i>下边界：保留到这里之前</span>
+                <span><i class="edge-dot split"></i>拆分线：只在拆分时出现</span>
+            </div>
+            <div class="boundary-box">
+                <div class="boundary-row">
+                    <span class="boundary-label"><i class="edge-dot top"></i>上边界</span>
+                    <span class="boundary-nudges">
+                        <button type="button" class="pixel-btn" data-edge="top" data-delta="-10">−10</button>
+                        <button type="button" class="pixel-btn" data-edge="top" data-delta="-1">−1</button>
+                        <button type="button" class="pixel-btn" data-edge="top" data-delta="1">+1</button>
+                        <button type="button" class="pixel-btn" data-edge="top" data-delta="10">+10</button>
+                    </span>
+                    <input type="number" inputmode="numeric" step="1" class="boundary-number" id="editorTopInput" aria-label="上边界位置（像素）">
+                </div>
+                <div class="boundary-row">
+                    <span class="boundary-label"><i class="edge-dot bottom"></i>下边界</span>
+                    <span class="boundary-nudges">
+                        <button type="button" class="pixel-btn" data-edge="bottom" data-delta="-10">−10</button>
+                        <button type="button" class="pixel-btn" data-edge="bottom" data-delta="-1">−1</button>
+                        <button type="button" class="pixel-btn" data-edge="bottom" data-delta="1">+1</button>
+                        <button type="button" class="pixel-btn" data-edge="bottom" data-delta="10">+10</button>
+                    </span>
+                    <input type="number" inputmode="numeric" step="1" class="boundary-number" id="editorBottomInput" aria-label="下边界位置（像素）">
+                </div>
+            </div>
+            <p class="editor-summary" id="editorSummary"></p>
+            <div class="editor-arrange">
+                <button type="button" class="editor-tool" id="editorMoveUp">↑ 前移一块</button>
+                <button type="button" class="editor-tool" id="editorMoveDown">↓ 后移一块</button>
+                <button type="button" class="editor-tool" id="editorMergeNext">与下一块合并</button>
+                <button type="button" class="editor-tool" id="editorToggleIncluded">从排版中删除</button>
+            </div>
+            <div class="split-box">
+                <div class="split-title"><strong>把这一块拆成两块</strong><span>适用于自动识别时把两行乐谱粘在一起的情况。</span></div>
+                <button type="button" class="split-start" id="splitStart">选择拆分线…</button>
+                <div id="splitControls" hidden>
+                    <p class="split-help">在图上拖动琥珀色虚线，或微调下面的位置，移到两段乐谱之间的空白处。</p>
+                    <div class="split-row">
+                        <span class="boundary-label"><i class="edge-dot split"></i>拆分处</span>
+                        <span class="boundary-nudges">
+                            <button type="button" class="pixel-btn" data-edge="split" data-delta="-10">−10</button>
+                            <button type="button" class="pixel-btn" data-edge="split" data-delta="-1">−1</button>
+                            <button type="button" class="pixel-btn" data-edge="split" data-delta="1">+1</button>
+                            <button type="button" class="pixel-btn" data-edge="split" data-delta="10">+10</button>
+                        </span>
+                        <input type="number" inputmode="numeric" step="1" class="boundary-number" id="editorSplitInput" aria-label="拆分位置（像素）">
+                    </div>
+                    <p class="split-hint" id="splitHint"></p>
+                    <div class="split-actions">
+                        <button type="button" id="splitCancel">取消拆分</button>
+                        <button type="button" class="split-go" id="splitConfirm">拆成两块</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+
+<template id="sheetTemplate">
+    <article class="sheet-card">
+        <div class="sheet-head">
+            <div><span class="sheet-title"></span><span class="sheet-meta"></span></div>
+            <button type="button" class="png-btn">保存本页 PNG</button>
+        </div>
+        <div class="sheet-stage"><canvas class="sheet-canvas" role="img"></canvas></div>
+    </article>
+</template>
+
+<div class="busy" id="busyOverlay" hidden>
+    <div class="busy-box" role="status" aria-live="assertive">
+        <div class="spinner" aria-hidden="true"></div>
+        <div class="busy-text" id="busyText">正在处理…</div>
+    </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="printArea" aria-hidden="true"></div>
+
+<script>
+(() => {
+    'use strict';
+
+    /* ============================================================
+       Constants and state
+       ============================================================ */
+    const PAPER_W_MM = 210;
+    const PAPER_H_MM = 297;
+    const MAX_PAGE_COUNT = 60;          // upper limit for the UI / DP on huge inputs
+    const READABLE_WIDTH_GOAL = 0.95;   // recommendation: keep at least ~95% of full-width type size
+    const PREVIEW_DPI = 120;
+    const EXPORT_DPI = 200;
+    const MAX_ANALYSIS_WIDTH = 1024;
+    const MAX_ANALYSIS_HEIGHT = 4200;
+    const MIN_BLOCK_PX = 2;
+    const BLOCK_PAD_PX = 3;
+
+    const els = {};
+    const state = {
+        entries: [],
+        blocks: [],                                                    // editable crop blocks, in stitching order
+        settings: { margin: 8, gap: 6, pages: null, cleanPaper: true }, // pages:null = follow recommendation
+        layout: null,
+        revision: 0,
+        output: null,
+        pendingOutput: null,
+        error: null
+    };
+    let nextEntryId = 0;
+    let nextBlockId = 0;
+    let layoutTimer = 0;
+    let toastTimer = 0;
+    let printUrls = [];
+    const MIN_PART_PX = 10;
+    const editor = {
+        blockId: null, dragging: null, splitMode: false, splitPos: 0,
+        changed: false, baseCanvas: null, baseEntryId: null, baseClean: null
+    };
+
+    const $ = id => document.getElementById(id);
+    for (const id of [
+        'fileInput','fileList','fileCount','listHint','dropzone','importCard',
+        'blocksCard','blocksIntro','blockCountBadge','blocksSummary','restoreAutoBlocks','blockList',
+        'settingsCard','gapRange','gapVal','marginRange','marginVal','cleanPaper','resetSettings',
+        'pageRecommendation','pageReason','pageMinus','pagePlus','pageCountInput','useRecommended',
+        'resultCard','summaryLine','resultBadge','statusNotice','errorNotice','previewGrid',
+        'sheetTemplate',
+        'exportPanel','btnSavePdf','savePdfLabel','btnSharePdf','btnPrint','exportHint',
+        'editorOverlay','editorPanel','editorTitle','editorClose','editorScroll','editorCanvas',
+        'editorSummary','editorTopInput','editorBottomInput','editorMoveUp','editorMoveDown',
+        'editorMergeNext','editorToggleIncluded','splitStart','splitControls','editorSplitInput',
+        'splitHint','splitCancel','splitConfirm',
+        'busyOverlay','busyText','toast','printArea'
+    ]) els[id] = $(id);
+
+    /* ============================================================
+       Small UI helpers
+       ============================================================ */
+    function showBusy(show, text) {
+        if (text) els.busyText.textContent = text;
+        els.busyOverlay.hidden = !show;
+    }
+    function toast(message, duration = 3300) {
+        clearTimeout(toastTimer);
+        els.toast.textContent = message;
+        els.toast.classList.add('show');
+        toastTimer = setTimeout(() => els.toast.classList.remove('show'), duration);
+    }
+    function formatBytes(n) {
+        if (!Number.isFinite(n)) return '';
+        if (n < 1024) return `${n} B`;
+        if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+        return `${(n / 1024 / 1024).toFixed(1)} MB`;
+    }
+    function yieldToBrowser() {
+        return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+    }
+    function rgbCss(rgb) { return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`; }
+    function renderSource(entry) {
+        return state.settings.cleanPaper && entry.normalized ? entry.normalized : entry.img;
+    }
+
+    /* ============================================================
+       1. Image analysis: find horizontal ink bands ("谱块")
+       ============================================================ */
+    function medianOfChannel(values) {
+        const a = values.slice().sort((x, y) => x - y);
+        return a.length ? a[Math.floor(a.length / 2)] : 255;
+    }
+
+    function analyzeEntry(entry) {
+        const nw = entry.width;
+        const nh = entry.height;
+        const maxByWidth = MAX_ANALYSIS_WIDTH / nw;
+        const maxByHeight = MAX_ANALYSIS_HEIGHT / nh;
+        const scale = Math.min(1, maxByWidth, maxByHeight);
+        const w = Math.max(1, Math.round(nw * scale));
+        const h = Math.max(1, Math.round(nh * scale));
+
+        const cv = document.createElement('canvas');
+        cv.width = w;
+        cv.height = h;
+        const c = cv.getContext('2d', { willReadFrequently: true });
+        c.fillStyle = '#ffffff';
+        c.fillRect(0, 0, w, h);
+        c.drawImage(entry.img, 0, 0, w, h);
+        const data = c.getImageData(0, 0, w, h).data;
+
+        // Some phone screenshots have a grey vignette / shadow toward the
+        // bottom. A single global background colour then misclassifies whole
+        // rows. Estimate the bright paper colour for page tint separately, and
+        // detect ink against each row's own bright baseline below.
+        const rs = [], gs = [], bs = [];
+        const gray = new Uint8Array(w * h);
+        const stride = Math.max(1, Math.floor((w * h) / 70000));
+        for (let y = 0, idx = 0; y < h; y++) {
+            for (let x = 0; x < w; x++, idx++) {
+                const p = idx * 4;
+                const v = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+                gray[idx] = v;
+                if (idx % stride === 0 && v >= 230 && data[p + 3] >= 128) {
+                    rs.push(data[p]); gs.push(data[p + 1]); bs.push(data[p + 2]);
+                }
+            }
+        }
+        const bg = rs.length >= 80
+            ? [medianOfChannel(rs), medianOfChannel(gs), medianOfChannel(bs)]
+            : [243, 247, 255];
+
+        // For each row, take its 80th-percentile brightness as the local paper
+        // level, then count pixels clearly darker than that baseline. This
+        // tolerates gradients/shadows and ignores black capture borders
+        // (a uniformly dark row has no contrast against its own baseline).
+        const delta = 24;
+        const inkRows = new Uint8Array(h);
+        const paperBase = new Uint8Array(h);
+        const minInkPixels = Math.max(2, Math.round(w * 0.0015));
+        const hist = new Uint32Array(256);
+        for (let y = 0; y < h; y++) {
+            hist.fill(0);
+            const offset = y * w;
+            for (let x = 0; x < w; x++) hist[gray[offset + x]]++;
+            const target = Math.ceil(w * 0.80);
+            const paperTarget = Math.ceil(w * 0.90);
+            let cumulative = 0, baseline = 0, paper = 0, gotBaseline = false;
+            for (let v = 0; v < 256; v++) {
+                cumulative += hist[v];
+                if (!gotBaseline && cumulative >= target) { baseline = v; gotBaseline = true; }
+                if (cumulative >= paperTarget) { paper = v; break; }
+            }
+            paperBase[y] = paper;
+            const cutoff = baseline - delta;
+            if (cutoff <= 0) continue;
+            let count = 0;
+            for (let x = 0; x < w; x++) if (gray[offset + x] < cutoff && ++count >= minInkPixels) { inkRows[y] = 1; break; }
+        }
+
+        // Collect runs of ink rows.
+        const rawRuns = [];
+        let start = -1;
+        for (let y = 0; y <= h; y++) {
+            const hasInk = y < h && inkRows[y];
+            if (hasInk && start < 0) start = y;
+            else if (!hasInk && start >= 0) { rawRuns.push({ start, end: y - 1 }); start = -1; }
+        }
+
+        // Close tiny gaps inside one musical system (barlines, braces, lyrics
+        // and coloured fingering are normally linked by nearby ink rows).
+        const mergeGap = Math.max(3, Math.round(w * 0.016));
+        const merged = [];
+        for (const r of rawRuns) {
+            const prev = merged[merged.length - 1];
+            if (prev && r.start - prev.end - 1 <= mergeGap) prev.end = r.end;
+            else merged.push({ start: r.start, end: r.end });
+        }
+
+        const minHeight = Math.max(MIN_BLOCK_PX, Math.round(h * 0.003));
+        const bands = merged.filter(r => r.end - r.start + 1 >= minHeight);
+        const yToNative = nh / h;
+        const blocks = bands.map(r => {
+            let top = Math.floor(r.start * yToNative) - BLOCK_PAD_PX;
+            let bottom = Math.ceil((r.end + 1) * yToNative) + BLOCK_PAD_PX;
+            top = Math.max(0, Math.min(nh - 1, top));
+            bottom = Math.max(top + 1, Math.min(nh, bottom));
+            return { top, bottom };
+        });
+
+        // ---- optional paper-tint clean-up for shaded / vignetted screenshots ----
+        // The 90th-percentile row brightness is a much more robust estimate of
+        // the paper level on dense rows. Correct slow darkening multiplicatively;
+        // ink stays dark, coloured marks keep their hue, and cropped blocks can
+        // be placed on one uniform A4 background without grey rectangles.
+        let normalized = null;
+        const validBase = Array.from(paperBase).filter(v => v > 40).sort((a, b) => a - b);
+        let gradientTarget = 255, gradientLow = 255;
+        if (validBase.length) {
+            gradientTarget = validBase[Math.floor((validBase.length - 1) * 0.90)];
+            gradientLow = validBase[Math.floor((validBase.length - 1) * 0.05)];
+        }
+        const needsCleanup = gradientTarget - gradientLow > 8;
+        if (needsCleanup) {
+            const gains = new Float32Array(h);
+            for (let y = 0; y < h; y++) {
+                const base = paperBase[y];
+                gains[y] = base > 40 ? Math.max(1, Math.min(1.5, gradientTarget / base)) : 1;
+            }
+            const smooth = new Float32Array(h);
+            for (let y = 0; y < h; y++) {
+                let sum = 0, count = 0;
+                for (let k = -2; k <= 2; k++) { const j = y + k; if (j >= 0 && j < h) { sum += gains[j]; count++; } }
+                smooth[y] = Math.max(1, sum / count);
+            }
+            const nc = document.createElement('canvas');
+            nc.width = nw; nc.height = nh;
+            const nctx = nc.getContext('2d', { willReadFrequently: true });
+            nctx.drawImage(entry.img, 0, 0, nw, nh);
+            const image = nctx.getImageData(0, 0, nw, nh);
+            const d = image.data;
+            for (let y = 0; y < nh; y++) {
+                const gain = smooth[Math.min(h - 1, Math.floor((y + 0.5) * h / nh))];
+                if (gain < 1.004) continue;
+                let i = y * nw * 4;
+                for (let x = 0; x < nw; x++, i += 4) {
+                    d[i] = Math.min(255, Math.round(d[i] * gain));
+                    d[i + 1] = Math.min(255, Math.round(d[i + 1] * gain));
+                    d[i + 2] = Math.min(255, Math.round(d[i + 2] * gain));
+                }
+            }
+            nctx.putImageData(image, 0, 0);
+            normalized = nc;
+        }
+        entry.normalized = normalized;
+        return {
+            bg, blocks, analysisWidth: w, analysisHeight: h, inkRows,
+            gradientTarget, gradientLow, cleaned: needsCleanup
+        };
+    }
+
+    /* ============================================================
+       2. Layout: flow all blocks in order, compress only big gaps
+       ============================================================ */
+    function entryById(id) {
+        return state.entries.find(e => e.id === id) || null;
+    }
+
+    function activeBlocks() {
+        const result = [];
+        for (const b of state.blocks) {
+            if (!b.included) continue;
+            const entry = entryById(b.entryId);
+            if (!entry) continue;
+            const top = Math.max(0, Math.min(entry.height - 1, b.top));
+            const bottom = Math.max(top + 1, Math.min(entry.height, b.bottom));
+            result.push({ entry, top, bottom, width: entry.width, height: bottom - top, blockId: b.id });
+        }
+        return result;
+    }
+
+    const LAYOUT_EPS = 1e-7;
+
+    // Minimum number of pages needed at a certain content-column width.
+    // Greedy "fill the current page first" is optimal for this 1D ordered problem.
+    function greedyPageCount(blocks, columnWidth, gapMm, usableH) {
+        let pages = 1, used = 0, hasBlock = false;
+        for (const b of blocks) {
+            const bh = columnWidth * b.height / b.width;
+            if (bh > usableH + LAYOUT_EPS) return Infinity;
+            if (!hasBlock) { used = bh; hasBlock = true; }
+            else if (used + gapMm + bh <= usableH + LAYOUT_EPS) used += gapMm + bh;
+            else { pages++; used = bh; }
+        }
+        return pages;
+    }
+
+    // Largest content-column width that can be split into exactly pageCount
+    // non-empty pages. Smaller width => smaller type; content width is capped
+    // by the usable width left after the chosen minimum margins.
+    function maxColumnWidthForPages(blocks, pageCount, usableW, usableH, gapMm) {
+        const m = blocks.length;
+        if (!Number.isInteger(pageCount) || pageCount < 1 || pageCount > m) return null;
+        const feasible = w => greedyPageCount(blocks, w, gapMm, usableH) <= pageCount;
+        if (!feasible(0)) return null;                 // even gaps alone need more pages
+        if (feasible(usableW)) return usableW;
+        let lo = 0, hi = usableW;
+        for (let i = 0; i < 52; i++) {
+            const mid = (lo + hi) / 2;
+            if (feasible(mid)) lo = mid; else hi = mid;
+        }
+        return lo >= 0.5 ? lo : null;                  // effectively unreadable => not a usable option
+    }
+
+    // For a user-chosen page count, spread blocks over all pages evenly.
+    // Greedy would fill early pages and leave a nearly empty last page; this DP
+    // minimises the sum of squared page heights, producing a balanced result.
+    function partitionBalanced(blocks, columnWidth, gapMm, usableH, pageCount) {
+        const m = blocks.length;
+        if (pageCount < 1 || pageCount > m) return null;
+        const heights = blocks.map(b => columnWidth * b.height / b.width);
+        const prefix = new Float64Array(m + 1);
+        for (let i = 0; i < m; i++) prefix[i + 1] = prefix[i] + heights[i];
+        const dp = Array.from({ length: pageCount + 1 }, () => new Float64Array(m + 1).fill(Infinity));
+        const previous = Array.from({ length: pageCount + 1 }, () => new Int32Array(m + 1).fill(-1));
+        dp[0][0] = 0;
+        for (let p = 1; p <= pageCount; p++) {
+            for (let j = p; j <= m; j++) {
+                for (let i = p - 1; i < j; i++) {
+                    if (!Number.isFinite(dp[p - 1][i])) continue;
+                    const used = prefix[j] - prefix[i] + gapMm * (j - i - 1);
+                    if (used > usableH + LAYOUT_EPS) continue;
+                    const score = dp[p - 1][i] + used * used;
+                    if (score < dp[p][j]) { dp[p][j] = score; previous[p][j] = i; }
+                }
+            }
+        }
+        if (!Number.isFinite(dp[pageCount][m])) return null;
+        const pages = [];
+        let j = m;
+        for (let p = pageCount; p >= 1; p--) {
+            const i = previous[p][j];
+            if (i < 0 || i >= j) return null;
+            pages.unshift({ blocks: blocks.slice(i, j), usedMm: prefix[j] - prefix[i] + gapMm * (j - i - 1) });
+            j = i;
+        }
+        return j === 0 ? pages : null;
+    }
+
+    function computeLayout(blocks) {
+        if (!blocks.length) throw new Error('没有可以排版的内容。');
+        const margin = state.settings.margin;
+        const gap = state.settings.gap;
+        const usableW = PAPER_W_MM - 2 * margin;
+        const usableH = PAPER_H_MM - 2 * margin;
+        const maxPages = Math.min(blocks.length, MAX_PAGE_COUNT);
+
+        // Try every possible page count and keep the best readable width for each.
+        const pageWidths = new Array(maxPages + 1).fill(null);
+        let recommended = null;
+        let bestFallbackWidth = -1, bestFallbackPage = null;
+        for (let n = 1; n <= maxPages; n++) {
+            const w = maxColumnWidthForPages(blocks, n, usableW, usableH, gap);
+            pageWidths[n] = w;
+            if (w === null) continue;
+            if (recommended === null && w / usableW >= READABLE_WIDTH_GOAL - 1e-9) recommended = n;
+            if (w > bestFallbackWidth + 1e-7) { bestFallbackWidth = w; bestFallbackPage = n; }
+        }
+        if (recommended === null) recommended = bestFallbackPage;
+        if (recommended === null) throw new Error('当前留白设置下没有可用排版，请减小谱块间距或页边距。');
+
+        let requested = state.settings.pages;
+        if (requested !== null && requested !== undefined) {
+            requested = Math.round(Number(requested));
+            if (!Number.isFinite(requested)) requested = null;
+        }
+        if (requested !== null) requested = Math.max(1, Math.min(maxPages, requested));
+
+        let chosen = requested === null ? recommended : requested;
+        let fallbackFrom = null;
+        if (pageWidths[chosen] === null) { fallbackFrom = chosen; chosen = recommended; }
+
+        let width = pageWidths[chosen];
+        let parts = partitionBalanced(blocks, width, gap, usableH, chosen);
+        if (!parts) {
+            // Protect against a floating-point boundary from the binary search.
+            const slightlySmaller = width * (1 - 1e-9);
+            parts = partitionBalanced(blocks, slightlySmaller, gap, usableH, chosen);
+            if (parts) width = slightlySmaller;
+        }
+        if (!parts && fallbackFrom === null) {
+            fallbackFrom = chosen;
+            chosen = recommended;
+            width = pageWidths[chosen];
+            parts = partitionBalanced(blocks, width, gap, usableH, chosen);
+        }
+        if (!parts) throw new Error('这个页数在当前设置下无法排出，请调整页数或留白。');
+
+        return {
+            widthMm: width,
+            usableW,
+            usableH,
+            marginMm: margin,
+            gapMm: gap,
+            scalePct: width / usableW,
+            blockCount: blocks.length,
+            pageCount: parts.length,
+            recommendedPageCount: recommended,
+            autoSelected: requested === null || fallbackFrom !== null,
+            requestedPageCount: requested,
+            fallbackFrom,
+            maxPages,
+            pageWidthsMm: pageWidths,
+            pages: parts.map(p => ({
+                blocks: p.blocks,
+                usedMm: p.usedMm,
+                topMm: (PAPER_H_MM - p.usedMm) / 2
+            }))
+        };
+    }
+    /* ============================================================
+       3. Drawing an A4 page (used for preview and high-res export)
+       ============================================================ */
+    function drawPage(page, layout, dpi) {
+        const ppm = dpi / 25.4;
+        const cw = Math.round(PAPER_W_MM * ppm);
+        const ch = Math.round(PAPER_H_MM * ppm);
+        const cv = document.createElement('canvas');
+        cv.width = cw; cv.height = ch;
+        const ctx = cv.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+
+        const first = page.blocks[0];
+        const paper = first && first.entry.analysis ? first.entry.analysis.bg : [255, 255, 255];
+        ctx.fillStyle = rgbCss(paper);
+        ctx.fillRect(0, 0, cw, ch);
+
+        const contentW = layout.widthMm * ppm;
+        const gapPx = layout.gapMm * ppm;
+        const x = (cw - contentW) / 2;
+        let y = (ch - page.usedMm * ppm) / 2;
+        for (const b of page.blocks) {
+            const dh = contentW * b.height / b.width;
+            ctx.drawImage(renderSource(b.entry), 0, b.top, b.width, b.height, x, y, contentW, dh);
+            y += dh + gapPx;
+        }
+        return cv;
+    }
+
+    function canvasToBlob(canvas, type, quality) {
+        return new Promise((resolve, reject) => {
+            canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('浏览器无法生成图片数据')), type, quality);
+        });
+    }
+
+    /* ============================================================
+       4. A tiny PDF writer: A4 pages with high-resolution JPEG XObjects
+       ============================================================ */
+    function buildPdf(jpegs) {
+        const encoder = new TextEncoder();
+        const chunks = [];
+        let length = 0;
+        const put = part => {
+            const u8 = typeof part === 'string' ? encoder.encode(part) : part;
+            chunks.push(u8); length += u8.length;
+        };
+        put('%PDF-1.4\n%ScoreA4Offline\n');
+        const n = jpegs.length;
+        const totalObjects = 2 + n * 3;
+        const offsets = new Array(totalObjects + 1).fill(0);
+        const obj = (num, body) => { offsets[num] = length; put(`${num} 0 obj\n${body}\nendobj\n`); };
+        const kids = [];
+        for (let i = 0; i < n; i++) kids.push(`${3 + i * 3} 0 R`);
+        obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+        obj(2, `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${n} >>`);
+        const box = [0, 0, 595.28, 841.89];
+        for (let i = 0; i < n; i++) {
+            const pageObj = 3 + i * 3, contentObj = 4 + i * 3, imageObj = 5 + i * 3;
+            const content = `q\n${box[2]} 0 0 ${box[3]} 0 0 cm\n/Im0 Do\nQ`;
+            obj(pageObj, `<< /Type /Page /Parent 2 0 R /MediaBox [${box.join(' ')}] /Resources << /XObject << /Im0 ${imageObj} 0 R >> >> /Contents ${contentObj} 0 R >>`);
+            obj(contentObj, `<< /Length ${encoder.encode(content).length} >>\nstream\n${content}\nendstream`);
+            const img = jpegs[i];
+            offsets[imageObj] = length;
+            put(`${imageObj} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.length} >>\nstream\n`);
+            put(img.bytes);
+            put('\nendstream\nendobj\n');
+        }
+        const xrefStart = length;
+        put(`xref\n0 ${totalObjects + 1}\n`);
+        put('0000000000 65535 f \n');
+        for (let i = 1; i <= totalObjects; i++) put(`${String(offsets[i]).padStart(10, '0')} 00000 n \n`);
+        put(`trailer\n<< /Size ${totalObjects + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`);
+        return new Blob(chunks, { type: 'application/pdf' });
+    }
+
+    async function ensureOutput() {
+        if (!state.layout) throw new Error('当前没有可导出的排版。');
+        const revision = state.revision;
+        if (state.output && state.output.revision === revision) return state.output;
+        if (state.pendingOutput && state.pendingOutput.revision === revision) return state.pendingOutput.promise;
+
+        const layout = state.layout;
+        const promise = (async () => {
+            const jpegs = [];
+            for (const page of layout.pages) {
+                await yieldToBrowser();
+                const cv = drawPage(page, layout, EXPORT_DPI);
+                const blob = await canvasToBlob(cv, 'image/jpeg', 0.95);
+                jpegs.push({ bytes: new Uint8Array(await blob.arrayBuffer()), width: cv.width, height: cv.height });
+                cv.width = 1; cv.height = 1;
+            }
+            const pdfBlob = buildPdf(jpegs);
+            const pages = jpegs.map(j => new Blob([j.bytes], { type: 'image/jpeg' }));
+            return { revision, pdfBlob, pages, width: jpegs[0].width, height: jpegs[0].height };
+        })();
+        state.pendingOutput = { revision, promise };
+        try {
+            const out = await promise;
+            if (state.revision === revision) state.output = out;
+            return out;
+        } finally {
+            if (state.pendingOutput && state.pendingOutput.promise === promise) state.pendingOutput = null;
+        }
+    }
+
+    function downloadBlob(blob, name) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = name; a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 45000);
+    }
+    function canShareFiles() {
+        try {
+            if (!navigator.share || !navigator.canShare) return false;
+            const test = new File([new Uint8Array([1, 2, 3])], 'test.pdf', { type: 'application/pdf' });
+            return navigator.canShare({ files: [test] });
+        } catch (_) { return false; }
+    }
+    const pdfFileName = () => `乐谱_A4_${state.layout ? state.layout.pageCount : ''}页.pdf`;
+
+    /* ============================================================
+       5. Scheduling and rendering
+       ============================================================ */
+    function updateSettingLabels() {
+        els.gapVal.textContent = `${Number(state.settings.gap).toFixed(1)} mm`;
+        els.marginVal.textContent = `${state.settings.margin} mm`;
+    }
+
+    function updatePagePicker(layout) {
+        const rec = layout.recommendedPageCount;
+        els.pageCountInput.min = '1';
+        els.pageCountInput.max = String(layout.maxPages);
+        els.pageCountInput.value = String(layout.pageCount);
+        els.pageMinus.disabled = layout.pageCount <= 1;
+        els.pagePlus.disabled = layout.pageCount >= layout.maxPages;
+        if (layout.autoSelected) {
+            els.pageRecommendation.textContent = `推荐 ${rec} 页`;
+            els.pageReason.textContent = layout.fallbackFrom !== null
+                ? `原先的 ${layout.fallbackFrom} 页放不下，已自动采用推荐值`
+                : '按字号与用纸量推荐，已自动采用';
+            els.useRecommended.hidden = true;
+        } else {
+            els.pageRecommendation.textContent = `当前设置 ${layout.pageCount} 页`;
+            let tail = '';
+            if (layout.pageCount < rec) tail = ' · 页数更少，字会缩小';
+            else if (layout.pageCount > rec) tail = ' · 字不会更大，只是用纸更多';
+            else tail = ' · 与推荐相同';
+            els.pageReason.textContent = `系统推荐 ${rec} 页${tail}`;
+            els.useRecommended.hidden = false;
+            els.useRecommended.textContent = `用回推荐 ${rec} 页`;
+        }
+    }
+
+    function renderPreviewCards(layout) {
+        els.previewGrid.replaceChildren();
+        layout.pages.forEach((page, index) => {
+            const card = els.sheetTemplate.content.firstElementChild.cloneNode(true);
+            card.id = `sheetCard${index}`;
+            card.querySelector('.sheet-title').textContent = `第 ${index + 1} 页`;
+            card.querySelector('.sheet-meta').textContent = `${page.blocks.length} 个内容块`;
+            const cv = card.querySelector('canvas');
+            cv.id = `previewCanvas${index}`;
+            cv.setAttribute('aria-label', `第 ${index + 1} 页 A4 预览`);
+            const rendered = drawPage(page, layout, PREVIEW_DPI);
+            cv.width = rendered.width; cv.height = rendered.height;
+            cv.getContext('2d').drawImage(rendered, 0, 0);
+            const pngBtn = card.querySelector('.png-btn');
+            pngBtn.dataset.page = String(index);
+            pngBtn.setAttribute('aria-label', `保存第 ${index + 1} 页 PNG`);
+            pngBtn.addEventListener('click', () => savePagePng(index));
+            els.previewGrid.appendChild(card);
+        });
+    }
+
+    function markDirty(options = {}) {
+        state.revision++;
+        state.output = null;
+        state.pendingOutput = null;
+        state.layout = null;
+        if (options.renderList) renderFileList();
+        if (options.renderBlocks) renderBlockList();
+        clearTimeout(layoutTimer);
+        if (!state.entries.length) {
+            els.resultCard.hidden = true;
+            els.settingsCard.hidden = true;
+            els.blocksCard.hidden = true;
+            return;
+        }
+        layoutTimer = setTimeout(runLayout, 70);
+    }
+
+    function runLayout() {
+        if (!state.entries.length) return;
+        els.resultCard.hidden = false;
+        els.errorNotice.hidden = true;
+        try {
+            const blocks = activeBlocks();
+            if (!state.blocks.length) throw new Error('没有识别到乐谱内容。请换一张更清晰的图片再试。');
+            if (!blocks.length) throw new Error('所有谱块都被删除了。请在“检查、精修谱块”里恢复至少一块参与排版。');
+            const layout = computeLayout(blocks);
+            state.layout = layout;
+            if (layout.fallbackFrom !== null) state.settings.pages = null;
+            else if (state.settings.pages !== null) state.settings.pages = layout.requestedPageCount;
+            updatePagePicker(layout);
+            renderPreviewCards(layout);
+
+            els.previewGrid.hidden = false;
+            els.exportPanel.hidden = false;
+            const modeText = layout.autoSelected ? '按推荐页数' : '按你设定的页数';
+            els.summaryLine.textContent =
+                `用 ${layout.blockCount} 个谱块，${modeText}排成 ${layout.pageCount} 页。` +
+                `内容列宽 ${layout.widthMm.toFixed(1)} mm（约为设定可用宽度的 ${Math.round(layout.scalePct * 100)}%）。`;
+            els.resultBadge.hidden = false;
+            els.resultBadge.textContent = `${layout.pageCount} 页 · ${layout.blockCount} 块`;
+
+            const messages = [];
+            const excludedCount = state.blocks.length - layout.blockCount;
+            messages.push(`已将 ${layout.blockCount} 个参与拼接的谱块统一成 ${state.settings.gap.toFixed(1)} mm 间距` +
+                (excludedCount > 0 ? `（另有 ${excludedCount} 个已删除，未进入 PDF）。` : '。'));
+            let warn = '';
+            if (layout.fallbackFrom !== null) {
+                warn = `原先设置的 ${layout.fallbackFrom} 页在当前留白下放不下，已自动采用推荐的 ${layout.pageCount} 页。`;
+            } else if (layout.scalePct < 0.82) {
+                warn = `为了排进 ${layout.pageCount} 页，字号已缩到约 ${Math.round(layout.scalePct * 100)}%。请放大预览确认是否清晰，或增加页数。`;
+            } else if (layout.scalePct < 0.97) {
+                warn = `为了完整放入${layout.autoSelected ? '推荐' : '所选'}的 ${layout.pageCount} 页，内容自动缩到约 ${Math.round(layout.scalePct * 100)}%。`;
+            }
+            if (warn) {
+                els.statusNotice.className = 'notice warn';
+                els.statusNotice.textContent = warn;
+            } else {
+                els.statusNotice.className = 'notice ok';
+                els.statusNotice.textContent = messages.join('');
+            }
+            els.statusNotice.hidden = false;
+            els.savePdfLabel.textContent = `保存 ${layout.pageCount} 页 A4 PDF`;
+
+            // If the browser supports sharing files, have a PDF warm and ready
+            // so tapping "分享" works within the original touch gesture.
+            if (canShareFiles()) setTimeout(() => { ensureOutput().catch(() => {}); }, 260);
+        } catch (error) {
+            state.layout = null;
+            els.previewGrid.hidden = true;
+            els.exportPanel.hidden = true;
+            els.errorNotice.hidden = false;
+            els.errorNotice.textContent = error && error.message ? error.message : '排版失败。';
+            els.resultBadge.hidden = true;
+            els.summaryLine.textContent = '这一组图片暂时没有排出结果。';
+            els.statusNotice.hidden = true;
+            els.pageRecommendation.textContent = '暂时无法计算';
+            els.pageReason.textContent = '请调整留白设置或图片后重试';
+            els.pageMinus.disabled = true;
+            els.pagePlus.disabled = true;
+            els.useRecommended.hidden = true;
+        }
+    }
+
+    /* ============================================================
+       6. File list
+       ============================================================ */
+    function makeMiniButton(text, label, handler, disabled) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'mini-btn'; b.textContent = text;
+        b.setAttribute('aria-label', label); b.title = label;
+        b.disabled = !!disabled;
+        b.addEventListener('click', handler);
+        return b;
+    }
+
+    function renderFileList() {
+        els.fileList.replaceChildren();
+        els.fileCount.hidden = !state.entries.length;
+        els.fileCount.textContent = `${state.entries.length} 张`;
+        els.listHint.hidden = !state.entries.length;
+
+        state.entries.forEach((entry, index) => {
+            const li = document.createElement('li');
+            li.className = 'file-row';
+
+            const order = document.createElement('span');
+            order.className = 'file-order'; order.textContent = String(index + 1).padStart(2, '0');
+
+            const thumbWrap = document.createElement('span');
+            thumbWrap.className = 'file-thumb';
+            const thumb = document.createElement('img');
+            thumb.src = entry.url; thumb.alt = '';
+            thumbWrap.appendChild(thumb);
+
+            const copy = document.createElement('div');
+            copy.className = 'file-copy';
+            const name = document.createElement('span');
+            name.className = 'file-name'; name.textContent = entry.name; name.title = entry.name;
+            const meta = document.createElement('span');
+            meta.className = 'file-meta';
+            const found = state.blocks.filter(b => b.entryId === entry.id).length;
+            meta.textContent = `${entry.width}×${entry.height} · 当前 ${found} 块`;
+            copy.append(name, meta);
+
+            const actions = document.createElement('div');
+            actions.className = 'file-actions';
+            const remove = makeMiniButton('×', `移除第 ${index + 1} 张图片`, () => removeEntry(entry.id));
+            remove.classList.add('danger');
+            actions.append(remove);
+
+            li.append(order, thumbWrap, copy, actions);
+            els.fileList.appendChild(li);
+        });
+    }
+
+    /* ============================================================
+       6b. Editable blocks: list, include/delete, reorder, refine, split
+       ============================================================ */
+    function blockIndex(id) { return state.blocks.findIndex(b => b.id === id); }
+    function editingBlock() { return state.blocks.find(b => b.id === editor.blockId) || null; }
+    function entryIndex(entryId) { return state.entries.findIndex(e => e.id === entryId); }
+
+    function drawBlockThumbnail(canvas, entry, block) {
+        const tw = Math.min(360, entry.width);
+        const th = Math.max(1, Math.round(tw * (block.bottom - block.top) / entry.width));
+        canvas.width = tw; canvas.height = th;
+        const t = canvas.getContext('2d');
+        t.imageSmoothingEnabled = true; t.imageSmoothingQuality = 'high';
+        t.drawImage(renderSource(entry), 0, block.top, entry.width, block.bottom - block.top, 0, 0, tw, th);
+    }
+
+    function renderBlockList() {
+        if (!state.blocks.length) {
+            els.blockList.replaceChildren();
+            els.blockCountBadge.hidden = true;
+            els.blocksCard.hidden = true;
+            return;
+        }
+        els.blocksCard.hidden = false;
+        const total = state.blocks.length;
+        const included = state.blocks.filter(b => b.included).length;
+        const removed = total - included;
+        els.blocksIntro.textContent = `已把 ${state.entries.length} 张图分成 ${total} 个独立谱块。删除只影响本次 PDF，不改原图，随时可以恢复。`;
+        els.blockCountBadge.hidden = false;
+        els.blockCountBadge.textContent = `${included}/${total} 块参与`;
+        els.blocksSummary.textContent = `共 ${total} 个谱块 · ${included} 个参与拼接` + (removed ? ` · ${removed} 个已删除` : '');
+        els.blockList.replaceChildren();
+        state.blocks.forEach((block, index) => {
+            const entry = entryById(block.entryId);
+            if (!entry) return;
+            const li = document.createElement('li');
+            li.className = 'block-item' + (block.included ? '' : ' excluded');
+            li.dataset.blockId = String(block.id);
+
+            const thumb = document.createElement('div');
+            thumb.className = 'block-thumb'; thumb.title = '点此精修';
+            const tc = document.createElement('canvas');
+            tc.setAttribute('aria-hidden', 'true');
+            drawBlockThumbnail(tc, entry, block);
+            thumb.appendChild(tc);
+            thumb.addEventListener('click', () => openEditor(block.id));
+
+            const main = document.createElement('div');
+            main.className = 'block-main'; main.title = '点此精修';
+            main.addEventListener('click', () => openEditor(block.id));
+            const titleLine = document.createElement('div');
+            titleLine.className = 'block-title-line';
+            const name = document.createElement('strong');
+            name.className = 'block-name';
+            name.textContent = `谱块 ${String(index + 1).padStart(2, '0')}`;
+            titleLine.appendChild(name);
+            if (!block.included) {
+                const tag = document.createElement('span'); tag.className = 'block-tag removed'; tag.textContent = '已删除';
+                titleLine.appendChild(tag);
+            }
+            if (block.edited) {
+                const tag = document.createElement('span'); tag.className = 'block-tag edited'; tag.textContent = '已精修';
+                titleLine.appendChild(tag);
+            }
+            const meta = document.createElement('span');
+            meta.className = 'block-meta';
+            meta.textContent = `图 ${entryIndex(entry.id) + 1} · 高 ${block.bottom - block.top} px`;
+            main.append(titleLine, meta);
+
+            const actions = document.createElement('div');
+            actions.className = 'block-actions';
+            const edit = document.createElement('button');
+            edit.type = 'button'; edit.className = 'block-action';
+            edit.textContent = '精修'; edit.setAttribute('aria-label', `精修谱块 ${index + 1}`);
+            edit.addEventListener('click', () => openEditor(block.id));
+            const toggle = document.createElement('button');
+            toggle.type = 'button'; toggle.className = 'block-action ' + (block.included ? 'remove' : 'restore');
+            toggle.textContent = block.included ? '删除' : '恢复';
+            toggle.setAttribute('aria-label', block.included ? `删除谱块 ${index + 1}（不参与排版）` : `恢复谱块 ${index + 1} 参与排版`);
+            toggle.addEventListener('click', () => toggleBlockIncluded(block.id));
+            actions.append(edit, toggle);
+            li.append(thumb, main, actions);
+            els.blockList.appendChild(li);
+        });
+    }
+
+    function toggleBlockIncluded(id) {
+        const b = state.blocks.find(x => x.id === id);
+        if (!b) return;
+        b.included = !b.included;
+        const pos = blockIndex(id) + 1;
+        markDirty({ renderBlocks: true });
+        if (editor.blockId === id) renderEditor();
+        toast(b.included ? `已恢复谱块 ${pos} 参与排版` : `已删除谱块 ${pos}，不会进入 PDF；仍可恢复`);
+    }
+
+    function restoreAutoBlocks() {
+        if (!state.entries.length) return;
+        if (!window.confirm('恢复自动识别会放弃你对谱块的拆分、精修、删除和排序，确定恢复吗？')) return;
+        closeEditor(false);
+        state.blocks = [];
+        for (const entry of state.entries) {
+            const bands = entry.analysis.blocks.length ? entry.analysis.blocks : [{ top: 0, bottom: entry.height }];
+            for (const band of bands) {
+                state.blocks.push({
+                    id: ++nextBlockId, entryId: entry.id, top: band.top, bottom: band.bottom,
+                    included: true, edited: false
+                });
+            }
+        }
+        markDirty({ renderList: true, renderBlocks: true });
+        toast(`已恢复自动识别的 ${state.blocks.length} 个谱块`);
+    }
+
+    /* ---------- fine-tune dialog ---------- */
+    function getEditorBase(entry) {
+        if (editor.baseCanvas && editor.baseEntryId === entry.id && editor.baseClean === state.settings.cleanPaper) return editor.baseCanvas;
+        const cv = document.createElement('canvas');
+        cv.width = entry.width; cv.height = entry.height;
+        cv.getContext('2d').drawImage(renderSource(entry), 0, 0);
+        editor.baseCanvas = cv; editor.baseEntryId = entry.id; editor.baseClean = state.settings.cleanPaper;
+        return cv;
+    }
+
+    function editorClampPosition(block, entry, value) {
+        const min = block.top + MIN_PART_PX;
+        const max = block.bottom - MIN_PART_PX;
+        return Math.max(min, Math.min(max, Math.round(value)));
+    }
+
+    function isBlankSplit(entry, position) {
+        const a = entry.analysis;
+        const row = Math.max(0, Math.min(a.analysisHeight - 1, Math.floor(position * a.analysisHeight / entry.height)));
+        return !a.inkRows[row];
+    }
+
+    function bestSplitPosition(entry, top, bottom) {
+        const a = entry.analysis;
+        const minPos = top + MIN_PART_PX, maxPos = bottom - MIN_PART_PX;
+        if (maxPos < minPos) return Math.round((top + bottom) / 2);
+        const y0 = Math.ceil(minPos * a.analysisHeight / entry.height);
+        const y1 = Math.floor(maxPos * a.analysisHeight / entry.height);
+        let runStart = -1, best = null;
+        for (let y = y0; y <= y1 + 1; y++) {
+            const blank = y <= y1 && !a.inkRows[y];
+            if (blank) { if (runStart < 0) runStart = y; }
+            else if (runStart >= 0) {
+                const end = y; // exclusive
+                const length = end - runStart;
+                const center = (runStart + end) / 2;
+                const mid = (y0 + y1) / 2;
+                const score = length - Math.abs(center - mid) * 0.08;
+                if (!best || score > best.score) best = { score, center };
+                runStart = -1;
+            }
+        }
+        let position = best ? Math.round(best.center * entry.height / a.analysisHeight) : Math.round((top + bottom) / 2);
+        return Math.max(minPos, Math.min(maxPos, position));
+    }
+
+    function drawEditorBoundary(ctx, w, h, y, color, dashed) {
+        const lw = Math.max(4, Math.round(w / 175));
+        const drawY = Math.max(lw / 2, Math.min(h - lw / 2, y));
+        ctx.save();
+        ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = lw;
+        if (dashed) ctx.setLineDash([lw * 2.4, lw * 1.7]);
+        ctx.beginPath(); ctx.moveTo(0, drawY); ctx.lineTo(w, drawY); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(w / 2, drawY, lw * 2.4, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,.94)'; ctx.lineWidth = Math.max(2, lw * .38); ctx.stroke();
+        ctx.restore();
+    }
+
+    function renderEditor() {
+        const block = editingBlock();
+        if (!block) { closeEditor(false); return; }
+        const entry = entryById(block.entryId);
+        if (!entry) { closeEditor(false); return; }
+        const idx = blockIndex(block.id);
+        const a = entry.analysis;
+        if (editor.splitMode) {
+            const min = block.top + MIN_PART_PX, max = block.bottom - MIN_PART_PX;
+            if (max < min) editor.splitMode = false;
+            else editor.splitPos = Math.max(min, Math.min(max, editor.splitPos || Math.round((block.top + block.bottom) / 2)));
+        }
+
+        els.editorTitle.textContent = `精修谱块 ${String(idx + 1).padStart(2, '0')}` + (block.included ? '' : '（已删除）');
+        const cv = els.editorCanvas;
+        if (cv.width !== entry.width || cv.height !== entry.height) { cv.width = entry.width; cv.height = entry.height; }
+        const ctx = cv.getContext('2d');
+        ctx.drawImage(getEditorBase(entry), 0, 0);
+        ctx.fillStyle = 'rgba(10,28,34,.56)';
+        if (block.top > 0) ctx.fillRect(0, 0, entry.width, block.top);
+        if (block.bottom < entry.height) ctx.fillRect(0, block.bottom, entry.width, entry.height - block.bottom);
+        drawEditorBoundary(ctx, entry.width, entry.height, block.top, '#10b3a1', false);
+        drawEditorBoundary(ctx, entry.width, entry.height, block.bottom, '#ef7440', false);
+        if (editor.splitMode) drawEditorBoundary(ctx, entry.width, entry.height, editor.splitPos, '#ffc247', true);
+
+        els.editorTopInput.value = String(block.top);
+        els.editorBottomInput.value = String(block.bottom);
+        els.editorTopInput.max = String(block.bottom - MIN_PART_PX);
+        els.editorBottomInput.min = String(block.top + MIN_PART_PX);
+        els.editorSummary.textContent = `当前保留：第 ${block.top}–${block.bottom - 1} 行，共 ${block.bottom - block.top} px（原图宽 ${entry.width} px）。` +
+            (block.included ? '' : ' 此块已删除，不参与排版。');
+
+        els.editorMoveUp.disabled = idx <= 0;
+        els.editorMoveDown.disabled = idx >= state.blocks.length - 1;
+        const next = state.blocks[idx + 1];
+        els.editorMergeNext.disabled = !next || next.entryId !== block.entryId || !next.included || !block.included;
+        els.editorMergeNext.title = els.editorMergeNext.disabled ? '只能合并同一张原图中相邻、且都参与排版的谱块' : '把下一块并进当前块（保留中间空白）';
+        els.editorToggleIncluded.textContent = block.included ? '从排版中删除' : '恢复参与排版';
+        els.editorToggleIncluded.classList.toggle('danger', block.included);
+        const canSplit = block.bottom - block.top >= MIN_PART_PX * 2 + 2;
+        els.splitStart.disabled = !canSplit || !block.included;
+        els.splitStart.hidden = editor.splitMode;
+        els.splitControls.hidden = !editor.splitMode;
+        if (editor.splitMode) {
+            els.editorSplitInput.min = String(block.top + MIN_PART_PX);
+            els.editorSplitInput.max = String(block.bottom - MIN_PART_PX);
+            els.editorSplitInput.value = String(editor.splitPos);
+            const blank = isBlankSplit(entry, editor.splitPos);
+            els.splitHint.textContent = blank
+                ? '✓ 当前位置是空白，适合在这里拆开。'
+                : '⚠ 当前位置压到谱面内容了，请拖动虚线到两段乐谱之间的空白处。';
+            els.splitHint.classList.toggle('warn', !blank);
+        }
+    }
+
+    function openEditor(blockId) {
+        const b = state.blocks.find(x => x.id === blockId);
+        if (!b) return;
+        editor.blockId = blockId; editor.dragging = null; editor.splitMode = false;
+        editor.splitPos = 0; editor.changed = false;
+        els.editorOverlay.hidden = false;
+        document.body.classList.add('editor-open');
+        els.editorScroll.scrollTop = 0;
+        renderEditor();
+    }
+
+    function closeEditor(commit = true) {
+        if (els.editorOverlay.hidden) return;
+        els.editorOverlay.hidden = true;
+        document.body.classList.remove('editor-open');
+        editor.blockId = null; editor.dragging = null; editor.splitMode = false; editor.changed = false;
+        if (commit) markDirty({ renderBlocks: true, renderList: true });
+    }
+
+    function setEditorBoundary(edge, value) {
+        const b = editingBlock(); if (!b) return;
+        const v = Math.round(Number(value));
+        if (!Number.isFinite(v)) { renderEditor(); return; }
+        if (edge === 'top') b.top = Math.max(0, Math.min(b.bottom - MIN_PART_PX, v));
+        else if (edge === 'bottom') b.bottom = Math.max(b.top + MIN_PART_PX, Math.min(entryById(b.entryId).height, v));
+        else if (edge === 'split') {
+            editor.splitPos = editorClampPosition(b, entryById(b.entryId), v);
+            renderEditor(); return;
+        } else return;
+        b.edited = true; editor.changed = true;
+        if (editor.splitMode) editor.splitPos = editorClampPosition(b, entryById(b.entryId), editor.splitPos);
+        renderEditor();
+    }
+
+    function editorEventY(e) {
+        const b = editingBlock(); const entry = b ? entryById(b.entryId) : null;
+        if (!entry) return 0;
+        const rect = els.editorCanvas.getBoundingClientRect();
+        return (e.clientY - rect.top) * entry.height / rect.height;
+    }
+
+    function finishEditorDrag(e) {
+        if (!editor.dragging) return;
+        editor.dragging = null;
+        try { if (e && els.editorCanvas.hasPointerCapture(e.pointerId)) els.editorCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+    }
+
+    function splitEditingBlock() {
+        const b = editingBlock(); if (!b || !editor.splitMode) return;
+        if (b.bottom - b.top < MIN_PART_PX * 2) { toast('这一块太小，不能继续拆分'); return; }
+        const idx = blockIndex(b.id);
+        const split = Math.max(b.top + MIN_PART_PX, Math.min(b.bottom - MIN_PART_PX, editor.splitPos));
+        const second = { id: ++nextBlockId, entryId: b.entryId, top: split, bottom: b.bottom, included: b.included, edited: true };
+        b.bottom = split; b.edited = true;
+        state.blocks.splice(idx + 1, 0, second);
+        editor.splitMode = false; editor.changed = false;
+        markDirty({ renderBlocks: true, renderList: true });
+        renderEditor();
+        toast(`已把谱块 ${idx + 1} 拆成两块，可继续精修`);
+    }
+
+    function removeEntry(id) {
+        const i = state.entries.findIndex(e => e.id === id);
+        if (i < 0) return;
+        const [entry] = state.entries.splice(i, 1);
+        try { URL.revokeObjectURL(entry.url); } catch (_) {}
+        if (editor.blockId !== null) {
+            const editing = state.blocks.find(b => b.id === editor.blockId);
+            if (!editing || editing.entryId === id) closeEditor(false);
+        }
+        state.blocks = state.blocks.filter(b => b.entryId !== id);
+        if (!state.entries.length) state.settings.pages = null;
+        markDirty({ renderList: true, renderBlocks: true });
+        if (!state.entries.length) {
+            els.resultCard.hidden = true;
+            els.settingsCard.hidden = true;
+            els.blocksCard.hidden = true;
+            els.fileCount.hidden = true;
+            els.listHint.hidden = true;
+            toast('图片已全部移除');
+        }
+    }
+
+    /* ============================================================
+       7. Import
+       ============================================================ */
+    function loadImageFromUrl(url) {
+        return new Promise((resolve, reject) => {
+            const img = new Image();
+            img.decoding = 'async';
+            img.onload = () => resolve(img);
+            img.onerror = () => reject(new Error('图片无法解码'));
+            img.src = url;
+        });
+    }
+
+    async function importFiles(fileList) {
+        const files = Array.from(fileList || []).filter(f => {
+            if (f.type && f.type.startsWith('image/')) return true;
+            return /\.(jpe?g|png|webp|bmp|gif|avif|heic|heif)$/i.test(f.name || '');
+        });
+        if (!files.length) { toast('请选择图片文件（JPG、PNG 等）'); return; }
+        showBusy(true, `正在读取 ${files.length} 张图片…`);
+        let added = 0;
+        const failed = [];
+        for (const file of files) {
+            const url = URL.createObjectURL(file);
+            try {
+                const img = await loadImageFromUrl(url);
+                if (!img.naturalWidth || !img.naturalHeight) throw new Error('空图片');
+                const entry = {
+                    id: ++nextEntryId,
+                    name: file.name || `图片 ${state.entries.length + 1}`,
+                    url, img,
+                    width: img.naturalWidth,
+                    height: img.naturalHeight
+                };
+                entry.analysis = analyzeEntry(entry);
+                state.entries.push(entry);
+                const autoBands = entry.analysis.blocks.length
+                    ? entry.analysis.blocks
+                    : [{ top: 0, bottom: entry.height }];
+                for (const band of autoBands) {
+                    state.blocks.push({
+                        id: ++nextBlockId, entryId: entry.id,
+                        top: band.top, bottom: band.bottom,
+                        included: true, edited: false
+                    });
+                }
+                added++;
+            } catch (error) {
+                try { URL.revokeObjectURL(url); } catch (_) {}
+                failed.push(file.name || '未命名图片');
+            }
+        }
+        els.fileInput.value = '';
+        showBusy(false);
+        if (added) {
+            els.settingsCard.hidden = false;
+            els.blocksCard.hidden = false;
+            renderFileList();
+            renderBlockList();
+            markDirty();
+            if (failed.length) toast(`${added} 张已加入；${failed.length} 张无法读取，已跳过`);
+            else toast(`已加入 ${added} 张图片，正在自动排版`);
+        } else {
+            toast('这些图片无法被当前浏览器解码，请换成 JPG 或 PNG');
+        }
+    }
+
+    /* ============================================================
+       8. Export actions
+       ============================================================ */
+    async function savePdf() {
+        if (!state.layout) return;
+        showBusy(true, '正在生成高清 A4 PDF…');
+        try {
+            const out = await ensureOutput();
+            if (state.revision !== out.revision) throw new Error('设置刚刚发生变化，请再点一次保存。');
+            downloadBlob(out.pdfBlob, pdfFileName());
+            toast('PDF 已生成，请在浏览器的下载 / 文件列表里查看');
+            if (canShareFiles() && !els.btnSharePdf.hidden) els.btnSharePdf.dataset.ready = '1';
+        } catch (error) {
+            toast(error.message || '生成 PDF 失败');
+        } finally {
+            await yieldToBrowser();
+            showBusy(false);
+        }
+    }
+
+    async function sharePdf() {
+        if (!state.layout) return;
+        try {
+            let out = state.output && state.output.revision === state.revision ? state.output : null;
+            if (!out) {
+                showBusy(true, '正在准备要分享的 PDF…');
+                out = await ensureOutput();
+                showBusy(false);
+            }
+            if (state.revision !== out.revision) throw new Error('设置刚刚发生变化，请再试一次。');
+            const file = new File([out.pdfBlob], pdfFileName(), { type: 'application/pdf' });
+            if (navigator.canShare && !navigator.canShare({ files: [file] })) {
+                toast('当前浏览器不支持分享文件，请使用“保存 PDF”');
+                return;
+            }
+            await navigator.share({ files: [file], title: `乐谱 · ${state.layout.pageCount} 页 A4` });
+        } catch (error) {
+            if (error && error.name === 'AbortError') return;
+            toast('分享没有完成，可以改用“保存 PDF”');
+        } finally {
+            showBusy(false);
+        }
+    }
+
+    async function printPdf() {
+        if (!state.layout) return;
+        showBusy(true, '正在准备打印页面…');
+        try {
+            const out = await ensureOutput();
+            if (state.revision !== out.revision) throw new Error('设置刚刚发生变化，请再点一次打印。');
+            for (const u of printUrls) { try { URL.revokeObjectURL(u); } catch (_) {} }
+            printUrls = [];
+            els.printArea.replaceChildren();
+            const imgs = out.pages.map((blob, i) => {
+                const url = URL.createObjectURL(blob); printUrls.push(url);
+                const img = new Image();
+                img.alt = `第 ${i + 1} 页`;
+                img.src = url;
+                return img;
+            });
+            await Promise.all(imgs.map(img => img.decode ? img.decode().catch(() => {}) : Promise.resolve()));
+            imgs.forEach(img => {
+                const wrap = document.createElement('div');
+                wrap.className = 'print-sheet';
+                wrap.appendChild(img);
+                els.printArea.appendChild(wrap);
+            });
+            showBusy(false);
+            await yieldToBrowser();
+            window.print();
+        } catch (error) {
+            showBusy(false);
+            toast(error.message || '准备打印失败');
+        }
+    }
+
+    async function savePagePng(index) {
+        if (!state.layout || !state.layout.pages[index]) return;
+        showBusy(true, `正在导出第 ${index + 1} 页 PNG…`);
+        try {
+            const layout = state.layout, revision = state.revision;
+            const cv = drawPage(layout.pages[index], layout, EXPORT_DPI);
+            const blob = await canvasToBlob(cv, 'image/png');
+            if (state.revision !== revision) throw new Error('设置刚刚发生变化，请再试一次。');
+            downloadBlob(blob, `乐谱_A4第${index + 1}页.png`);
+            toast(`第 ${index + 1} 页 PNG 已生成`);
+        } catch (error) {
+            toast(error.message || '导出 PNG 失败');
+        } finally {
+            showBusy(false);
+        }
+    }
+
+    function setPageCount(next) {
+        if (!state.layout) return;
+        let n = Math.round(Number(next));
+        if (!Number.isFinite(n)) { els.pageCountInput.value = String(state.layout.pageCount); return; }
+        n = Math.max(1, Math.min(state.layout.maxPages, n));
+        if (n === state.layout.pageCount && Number(state.settings.pages) === n) return;
+        state.settings.pages = n;
+        markDirty();
+    }
+
+    function moveEditingBlock(direction) {
+        const b = editingBlock(); if (!b) return;
+        const idx = blockIndex(b.id), target = idx + direction;
+        if (target < 0 || target >= state.blocks.length) return;
+        [state.blocks[idx], state.blocks[target]] = [state.blocks[target], state.blocks[idx]];
+        editor.changed = false;
+        markDirty({ renderBlocks: true, renderList: true });
+        renderEditor();
+        toast(direction < 0 ? '已前移一块' : '已后移一块');
+    }
+
+    function mergeEditingWithNext() {
+        const b = editingBlock(); if (!b) return;
+        const idx = blockIndex(b.id), next = state.blocks[idx + 1];
+        if (!next || next.entryId !== b.entryId || !next.included || !b.included) {
+            toast('只能合并同一张原图中相邻、且都参与排版的两块');
+            return;
+        }
+        b.top = Math.min(b.top, next.top);
+        b.bottom = Math.max(b.bottom, next.bottom);
+        b.edited = true; b.included = true;
+        state.blocks.splice(idx + 1, 1);
+        editor.splitMode = false; editor.changed = false;
+        markDirty({ renderBlocks: true, renderList: true });
+        renderEditor();
+        toast(`已与下一块合并，现在是一整块（${b.bottom - b.top} px）`);
+    }
+
+    /* ============================================================
+       9. Events
+       ============================================================ */
+    els.fileInput.addEventListener('change', e => importFiles(e.target.files));
+
+    ['dragenter', 'dragover'].forEach(type => els.dropzone.addEventListener(type, e => {
+        e.preventDefault(); els.dropzone.classList.add('dragover');
+    }));
+    ['dragleave', 'drop'].forEach(type => els.dropzone.addEventListener(type, e => {
+        e.preventDefault(); els.dropzone.classList.remove('dragover');
+    }));
+    document.addEventListener('dragover', e => e.preventDefault());
+    document.addEventListener('drop', e => {
+        e.preventDefault();
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) importFiles(e.dataTransfer.files);
+    });
+
+    els.gapRange.addEventListener('input', () => {
+        state.settings.gap = Number(els.gapRange.value);
+        updateSettingLabels(); markDirty();
+    });
+    els.marginRange.addEventListener('input', () => {
+        state.settings.margin = Number(els.marginRange.value);
+        updateSettingLabels(); markDirty();
+    });
+    els.cleanPaper.addEventListener('change', () => {
+        state.settings.cleanPaper = els.cleanPaper.checked;
+        editor.baseCanvas = null;
+        markDirty({ renderBlocks: true });
+    });
+    els.pageMinus.addEventListener('click', () => { if (state.layout) setPageCount(state.layout.pageCount - 1); });
+    els.pagePlus.addEventListener('click', () => { if (state.layout) setPageCount(state.layout.pageCount + 1); });
+    els.pageCountInput.addEventListener('change', () => setPageCount(els.pageCountInput.value));
+    els.pageCountInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); els.pageCountInput.blur(); }
+    });
+    els.useRecommended.addEventListener('click', () => {
+        if (!state.layout) return;
+        const recommended = state.layout.recommendedPageCount;
+        state.settings.pages = null;
+        markDirty();
+        toast(`已用回推荐的 ${recommended} 页`);
+    });
+    els.resetSettings.addEventListener('click', () => {
+        state.settings = { margin: 8, gap: 6, pages: null, cleanPaper: true };
+        els.gapRange.value = '6'; els.marginRange.value = '8'; els.cleanPaper.checked = true;
+        editor.baseCanvas = null;
+        updateSettingLabels(); markDirty();
+        toast('已恢复默认设置');
+    });
+
+    els.restoreAutoBlocks.addEventListener('click', restoreAutoBlocks);
+    els.editorClose.addEventListener('click', () => closeEditor(true));
+    els.editorOverlay.addEventListener('click', e => { if (e.target === els.editorOverlay) closeEditor(true); });
+    els.editorMoveUp.addEventListener('click', () => moveEditingBlock(-1));
+    els.editorMoveDown.addEventListener('click', () => moveEditingBlock(1));
+    els.editorMergeNext.addEventListener('click', mergeEditingWithNext);
+    els.editorToggleIncluded.addEventListener('click', () => {
+        const b = editingBlock(); if (b) toggleBlockIncluded(b.id);
+    });
+    document.querySelectorAll('.pixel-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const b = editingBlock(); if (!b) return;
+            const edge = btn.dataset.edge, delta = Number(btn.dataset.delta);
+            const current = edge === 'split' ? editor.splitPos : b[edge];
+            setEditorBoundary(edge, current + delta);
+        });
+    });
+    els.editorTopInput.addEventListener('change', () => setEditorBoundary('top', els.editorTopInput.value));
+    els.editorBottomInput.addEventListener('change', () => setEditorBoundary('bottom', els.editorBottomInput.value));
+    els.editorSplitInput.addEventListener('change', () => setEditorBoundary('split', els.editorSplitInput.value));
+    [els.editorTopInput, els.editorBottomInput, els.editorSplitInput].forEach(input => {
+        input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
+    });
+    els.splitStart.addEventListener('click', () => {
+        const b = editingBlock(); if (!b) return;
+        if (!b.included) { toast('已删除的谱块先恢复参与排版，再拆分'); return; }
+        if (b.bottom - b.top < MIN_PART_PX * 2 + 2) { toast('这一块太小，不能拆分'); return; }
+        editor.splitMode = true;
+        editor.splitPos = bestSplitPosition(entryById(b.entryId), b.top, b.bottom);
+        renderEditor();
+    });
+    els.splitCancel.addEventListener('click', () => { editor.splitMode = false; editor.dragging = null; renderEditor(); });
+    els.splitConfirm.addEventListener('click', splitEditingBlock);
+
+    els.editorCanvas.addEventListener('pointerdown', e => {
+        const b = editingBlock(); if (!b) return;
+        const entry = entryById(b.entryId);
+        const rect = els.editorCanvas.getBoundingClientRect();
+        if (!rect.height) return;
+        const y = editorEventY(e);
+        const tolerance = 28 * entry.height / rect.height;
+        const options = [
+            { edge: 'top', dist: Math.abs(y - b.top) },
+            { edge: 'bottom', dist: Math.abs(y - b.bottom) }
+        ];
+        if (editor.splitMode) options.push({ edge: 'split', dist: Math.abs(y - editor.splitPos) });
+        options.sort((a, c) => a.dist - c.dist);
+        const nearest = options[0];
+        if (editor.splitMode) {
+            if ((nearest.edge === 'top' || nearest.edge === 'bottom') && nearest.dist <= tolerance) editor.dragging = nearest.edge;
+            else {
+                editor.splitPos = editorClampPosition(b, entry, y);
+                editor.dragging = 'split';
+            }
+        } else if (nearest.dist <= tolerance) editor.dragging = nearest.edge;
+        else return;
+        e.preventDefault();
+        try { els.editorCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+        renderEditor();
+    });
+    els.editorCanvas.addEventListener('pointermove', e => {
+        if (!editor.dragging) return;
+        const b = editingBlock(); if (!b) return;
+        e.preventDefault();
+        setEditorBoundary(editor.dragging === 'split' ? 'split' : editor.dragging, editorEventY(e));
+    });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => els.editorCanvas.addEventListener(type, finishEditorDrag));
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && !els.editorOverlay.hidden) closeEditor(true);
+    });
+
+    els.btnSavePdf.addEventListener('click', savePdf);
+    els.btnSharePdf.addEventListener('click', sharePdf);
+    els.btnPrint.addEventListener('click', printPdf);
+
+    window.addEventListener('pagehide', () => {
+        for (const e of state.entries) { try { URL.revokeObjectURL(e.url); } catch (_) {} }
+        for (const u of printUrls) { try { URL.revokeObjectURL(u); } catch (_) {} }
+    });
+
+    /* ============================================================
+       10. Init / test hook
+       ============================================================ */
+    updateSettingLabels();
+    if (canShareFiles()) els.btnSharePdf.hidden = false;
+
+    // Exposed only for local testing and power users; the app works purely offline.
+    window.ScoreA4 = Object.freeze({
+        getState: () => state,
+        getEditor: () => editor,
+        ensureOutput,
+        buildPdf,
+        drawPage,
+        analyzeEntry,
+        _constant: { PAPER_W_MM, PAPER_H_MM, PREVIEW_DPI, EXPORT_DPI }
+    });
+})();
+</script>
+</body>
+</html>
